@@ -1,0 +1,260 @@
+"""
+特征处理模块
+
+将原始数据字典转换为模型可用的 FeatureColumn 列表和标准化的 processed_data 字典。
+"""
+
+import logging
+from typing import Dict, Any, List, Tuple, Optional
+
+import numpy as np
+from tqdm import tqdm
+
+from core.feature_column import FeatureColumn
+from config.settings import DATASET_CONFIG
+from data.data_utils import read_pkl_data
+
+logger = logging.getLogger(__name__)
+
+
+def apply_feature_transformations(
+    features_config: Dict[str, Any], data_dict: Dict[str, Any]
+) -> Dict[str, Any]:
+    """应用特征变换规则（序列切片、拷贝等）。"""
+    transformations = features_config.get("feature_transformations", [])
+    if not transformations:
+        return data_dict
+
+    transformed_data = data_dict.copy()
+
+    for transform in transformations:
+        transform_type = transform.get("type")
+        source_features = transform.get("source_features", [])
+        target_suffix = transform.get("target_suffix", "")
+
+        if transform_type == "sequence_slice":
+            slice_start = transform.get("slice_start")
+            slice_end = transform.get("slice_end")
+            for source_feat in source_features:
+                if source_feat in transformed_data:
+                    target_feat = source_feat + target_suffix
+                    if slice_end is not None:
+                        transformed_data[target_feat] = transformed_data[source_feat][
+                            :, slice_start:slice_end
+                        ]
+                    else:
+                        transformed_data[target_feat] = transformed_data[source_feat][
+                            :, slice_start:
+                        ]
+
+        elif transform_type == "sequence_copy":
+            for source_feat in source_features:
+                if source_feat in transformed_data:
+                    target_feat = source_feat + target_suffix
+                    transformed_data[target_feat] = transformed_data[
+                        source_feat
+                    ].copy()
+
+    return transformed_data
+
+
+def apply_training_preprocessing(
+    training_config: Dict[str, Any],
+    train_features: Dict[str, Any],
+    train_labels: Any,
+) -> Tuple[Dict[str, Any], Any]:
+    """训练数据预处理（子采样等）。"""
+    processed_features = train_features.copy()
+    processed_labels = train_labels
+
+    # 子采样
+    subsample_size = training_config.get("subsample_size")
+    if subsample_size is not None and subsample_size > 0:
+        current_size = len(next(iter(processed_features.values())))
+        if current_size > subsample_size:
+            logger.debug(
+                f"Subsampling training data from {current_size} to {subsample_size}"
+            )
+            for key in processed_features:
+                processed_features[key] = processed_features[key][:subsample_size]
+            if isinstance(processed_labels, list):
+                processed_labels = [
+                    labels[:subsample_size] for labels in processed_labels
+                ]
+            else:
+                processed_labels = processed_labels[:subsample_size]
+
+    return processed_features, processed_labels
+
+
+def prepare_features(
+    features_config: Dict[str, Any],
+    train_data: Dict[str, Any],
+    test_data: Dict[str, Any],
+    dataset_config: Optional[Dict[str, Any]] = None,
+    verbose: bool = True,
+) -> Tuple[List[FeatureColumn], Dict[str, Dict[str, Any]]]:
+    """
+    准备特征列和处理后的数据。
+
+    这是连接原始数据和模型的核心函数，完成:
+    1. 加载特征词典（vocab size）
+    2. 创建 FeatureColumn 列表
+    3. 应用特征变换
+    4. 分离特征/标签/评估辅助数据
+
+    Args:
+        features_config: 特征配置字典。
+        train_data: 训练数据字典。
+        test_data: 测试数据字典。
+        dataset_config: 数据集配置（可选，默认从 settings 获取）。
+        verbose: 是否显示进度条。
+
+    Returns:
+        (feature_columns, processed_data) 元组。
+        processed_data = {
+            "train": {"features": ..., "labels": ...},
+            "test": {"features": ..., "labels": ..., "eval_data": ...},
+            "all_items": ...,
+            "feature_dict": ...,
+        }
+    """
+    # 如果未定义特征，直接返回原始数据
+    if not features_config or not features_config.get("features"):
+        dataset_name = features_config.get("dataset_name") if features_config else None
+        ds_config = dataset_config or (
+            DATASET_CONFIG.get(dataset_name, None) if dataset_name else None
+        )
+        feature_dict = None
+        if ds_config is not None:
+            try:
+                feature_dict = read_pkl_data(ds_config["dict_path"])
+            except Exception:
+                feature_dict = None
+        processed = {"train": train_data, "test": test_data}
+        if feature_dict is not None:
+            processed["feature_dict"] = feature_dict
+        return [], processed
+
+    # 获取数据集名称
+    dataset_name = features_config.get("dataset_name")
+    if not dataset_name:
+        raise ValueError("dataset_name must be specified in features config")
+
+    if dataset_config is None and dataset_name not in DATASET_CONFIG:
+        raise ValueError(f"Dataset '{dataset_name}' not found in DATASET_CONFIG")
+
+    ds_config = dataset_config or DATASET_CONFIG[dataset_name]
+
+    # 加载特征词典
+    feature_dict = read_pkl_data(ds_config["dict_path"])
+
+    # 获取 embedding 维度
+    emb_dim = features_config.get("emb_dim", 8)
+
+    # 创建 FeatureColumn 列表
+    feature_columns = []
+    feature_definitions = features_config.get("features", [])
+    max_seq_len = features_config.get("max_seq_len", 50)
+
+    for feat_def in tqdm(feature_definitions, disable=not verbose, desc="构建特征列"):
+        feature_name = feat_def["name"]
+        explicit_type = feat_def.get("type")
+
+        if feature_name == "hist_len":
+            fc = FeatureColumn(name=feature_name, emb_name=None, type="sparse")
+
+        elif explicit_type == "dense":
+            fc = FeatureColumn(
+                name=feature_name,
+                emb_name=None,
+                group=feat_def.get("group", []),
+                type="dense",
+                dimension=feat_def.get("dimension", 1),
+                max_len=feat_def.get("max_len", 1),
+                dtype=feat_def.get("dtype", "float32"),
+            )
+
+        elif explicit_type == "varlen_sparse" or (
+            feature_name.startswith("hist_") and explicit_type is None
+        ):
+            if feature_name == "timestamps":
+                fc = FeatureColumn(
+                    name=feature_name,
+                    emb_name=None,
+                    emb_dim=1,
+                    vocab_size=1,
+                    type="varlen_sparse",
+                    max_len=feat_def.get("max_len", max_seq_len),
+                )
+            else:
+                fc = FeatureColumn(
+                    name=feature_name,
+                    emb_name=feat_def.get("emb_name", feature_name),
+                    emb_dim=emb_dim,
+                    vocab_size=feature_dict[
+                        feat_def.get("emb_name", feature_name)
+                    ],
+                    group=feat_def.get("group", []),
+                    type="varlen_sparse",
+                    max_len=feat_def.get("max_len", max_seq_len),
+                    combiner=feat_def.get("combiner", "mean"),
+                    att_key_name=feat_def.get("att_key_name"),
+                )
+
+        else:
+            emb_name = feat_def.get("emb_name", feature_name)
+            fc = FeatureColumn(
+                name=feature_name,
+                emb_name=emb_name,
+                emb_dim=emb_dim,
+                vocab_size=feature_dict[emb_name],
+                group=feat_def.get("group", []),
+            )
+
+        feature_columns.append(fc)
+
+    # 特征名称和任务名称
+    feature_name_list = [fc.name for fc in feature_columns]
+    task_name_list = features_config.get("task_names", ["label"])
+
+    # 特征变换
+    train_data_transformed = apply_feature_transformations(
+        features_config, train_data
+    )
+    test_data_transformed = apply_feature_transformations(
+        features_config, test_data
+    )
+
+    # 分离特征和标签
+    train_sample_dict = {
+        k: v for k, v in train_data_transformed.items() if k in feature_name_list
+    }
+    train_label_list = [
+        v for k, v in train_data_transformed.items() if k in task_name_list
+    ]
+
+    test_sample_dict = {
+        k: v for k, v in test_data_transformed.items() if k in feature_name_list
+    }
+    test_labels = {
+        k: v for k, v in test_data_transformed.items() if k in task_name_list
+    }
+    test_eval_data = {
+        k: v
+        for k, v in test_data_transformed.items()
+        if k not in feature_name_list and k not in task_name_list
+    }
+
+    processed_data = {
+        "train": {"features": train_sample_dict, "labels": train_label_list},
+        "test": {
+            "features": test_sample_dict,
+            "labels": test_labels,
+            "eval_data": test_eval_data,
+        },
+        "all_items": None,
+        "feature_dict": feature_dict,
+    }
+
+    return feature_columns, processed_data

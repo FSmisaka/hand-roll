@@ -1,0 +1,73 @@
+#!/usr/bin/env python
+"""
+CLI 入口 - 手搓推荐算法训练框架
+
+用法:
+    python run.py --model wide_deep          # 训练 Wide & Deep
+    python run.py --model wide_deep --epochs 5  # 覆盖训练轮数
+    python run.py --compare wide_deep deepfm  # 比较多个模型 (需先实现)
+"""
+
+import argparse
+
+from experiment import run_experiment, compare_models
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="手搓推荐算法 - 离线训练框架",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+        示例:
+        python run.py --model wide_deep
+        python run.py --model wide_deep --epochs 5
+        python run.py --compare wide_deep
+        """,
+    )
+
+    parser.add_argument(
+        "--model", "-m",
+        type=str,
+        default="wide_deep",
+        help="模型名称 (默认: wide_deep)",
+    )
+    parser.add_argument(
+        "--compare", "-c",
+        nargs="+",
+        type=str,
+        help="比较多个模型，如: --compare wide_deep deepfm",
+    )
+    parser.add_argument(
+        "--epochs",
+        type=int,
+        help="覆盖默认训练轮数",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        help="覆盖默认批次大小",
+    )
+    parser.add_argument(
+        "--quiet", "-q",
+        action="store_true",
+        help="静默模式（不打印指标表格）",
+    )
+
+    args = parser.parse_args()
+
+    if args.compare:
+        print(f"比较模型: {', '.join(args.compare)}")
+        compare_models(args.compare, verbose=not args.quiet, return_results=False)
+    else:
+        print(f"运行模型: {args.model}")
+        metrics = run_experiment(
+            args.model,
+            verbose=not args.quiet,
+            return_metrics=True,
+        )
+        if metrics:
+            print(f"\n训练完成！指标: {list(metrics.keys())}")
+
+
+if __name__ == "__main__":
+    main()

@@ -204,6 +204,13 @@ def prepare_features(
 
         else:
             emb_name = feat_def.get("emb_name", feature_name)
+            if emb_name not in feature_dict:
+                available = sorted(feature_dict.keys())
+                raise KeyError(
+                    f"特征 '{feature_name}' (emb_name='{emb_name}') "
+                    f"在特征词典中未找到。\n"
+                    f"可用特征 ({len(available)}): {available[:20]}..."
+                )
             fc = FeatureColumn(
                 name=feature_name,
                 emb_name=emb_name,

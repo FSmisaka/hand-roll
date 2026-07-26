@@ -135,22 +135,13 @@ def train_model(
 
         loss = sampledsoftmaxloss
 
-    # Apple Silicon 兼容: 使用 legacy Adam
-    is_apple_silicon = platform.machine().lower() in ["arm64", "aarch64"]
-
+    # Keras 3 兼容: 使用标准 Adam（无需 legacy，原生支持 Apple Silicon）
     if optimizer_name == "adam":
-        if is_apple_silicon:
-            optimizer = (
-                tf.keras.optimizers.legacy.Adam(**optimizer_params)
-                if optimizer_params
-                else tf.keras.optimizers.legacy.Adam()
-            )
-        else:
-            optimizer = (
-                tf.keras.optimizers.Adam(**optimizer_params)
-                if optimizer_params
-                else tf.keras.optimizers.Adam()
-            )
+        optimizer = (
+            tf.keras.optimizers.Adam(**optimizer_params)
+            if optimizer_params
+            else tf.keras.optimizers.Adam()
+        )
     else:
         optimizer = optimizer_name
 

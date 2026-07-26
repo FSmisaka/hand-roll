@@ -36,12 +36,12 @@ def load_env_with_fallback() -> None:
 
         cwd = Path.cwd()
         if not os.getenv("RAW_DATA_PATH"):
-            default_raw = str(cwd / "data")
+            default_raw = str(cwd / "data" / "raw_data")
             os.environ["RAW_DATA_PATH"] = default_raw
             warnings.warn(f"使用默认 RAW_DATA_PATH: {default_raw}")
 
         if not os.getenv("PROCESSED_DATA_PATH"):
-            default_processed = str(cwd / "processed_data")
+            default_processed = str(cwd / "data" / "processed_data")
             os.environ["PROCESSED_DATA_PATH"] = default_processed
             warnings.warn(f"使用默认 PROCESSED_DATA_PATH: {default_processed}")
 

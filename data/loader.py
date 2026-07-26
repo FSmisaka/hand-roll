@@ -2,6 +2,10 @@
 数据加载模块
 
 基于配置加载训练和测试数据，必要时自动触发数据预处理。
+
+支持两种数据格式:
+- 新版 FeatureVocabulary (kuairand_vocabulary.pkl)
+- 旧版 feature_dict ({feature_name: vocab_size})
 """
 
 import os
@@ -12,7 +16,7 @@ from utils.helpers import load_env_with_fallback
 
 load_env_with_fallback()
 
-RAW_DATA_PATH = os.getenv("RAW_DATA_PATH", "./data")
+RAW_DATA_PATH = os.getenv("RAW_DATA_PATH", "./data/raw_data")
 if not RAW_DATA_PATH:
     raise ValueError("RAW_DATA_PATH 未设置，请在 .env 中配置")
 

@@ -67,7 +67,7 @@ def build_embedding_table_dict(feature_columns, prefix=""):
                 embedding_table_dict[fc.emb_name] = Embedding(
                     input_dim=fc.vocab_size,
                     output_dim=fc.emb_dim if "linear" not in prefix else 1,
-                    name=prefix + fc.emb_name,
+                    name=(prefix + fc.emb_name).replace("/", "_"),
                     embeddings_initializer=fc.initializer,
                     embeddings_regularizer=tf.keras.regularizers.l2(fc.l2_reg),
                     trainable=fc.trainable,
@@ -79,7 +79,7 @@ def build_embedding_table_dict(feature_columns, prefix=""):
                         embedding_table_dict[emb_name] = Embedding(
                             input_dim=fc.vocab_size,
                             output_dim=fc.emb_dim if "linear" not in prefix else 1,
-                            name=prefix + emb_name,
+                            name=(prefix + emb_name).replace("/", "_"),
                             embeddings_initializer=fc.initializer,
                             embeddings_regularizer=tf.keras.regularizers.l2(fc.l2_reg),
                             trainable=fc.trainable,
@@ -145,7 +145,7 @@ def build_group_feature_embedding_table_dict(
                 embedding_table = embedding_table_dict[fc.emb_name]
             elif isinstance(fc.emb_name, list):
                 embedding_table = embedding_table_dict[
-                    group_name + "/" + fc.name
+                    group_name + "_" + fc.name
                 ]
             else:
                 continue
@@ -291,12 +291,14 @@ def get_linear_logits(
         linear_emb_list.append(linear_dense_feat)
 
     if len(linear_emb_list) == 0:
-        batch_size = tf.shape(list(input_layer_dict.values())[0])[0]
-        linear_logits = tf.zeros([batch_size, 1])
+        linear_logits = tf.keras.layers.Lambda(
+            lambda x: tf.zeros([tf.shape(x)[0], 1]),
+            name="linear_zeros",
+        )(list(input_layer_dict.values())[0])
     else:
         linear_emb_feat = tf.keras.layers.Concatenate(axis=1)(linear_emb_list)
         linear_logits = tf.keras.layers.Lambda(
-            lambda x: tf.reduce_sum(x, axis=1, keepdims=True)
+            lambda x: tf.reduce_sum(x, axis=1, keepdims=True), name="linear_reduce_sum"
         )(linear_emb_feat)
 
     if use_bias:
@@ -330,8 +332,10 @@ def get_cross_logits(
     ]
 
     if len(cross_fc) < 2:
-        batch_size = tf.shape(list(input_layer_dict.values())[0])[0]
-        return tf.zeros([batch_size, 1], name=name)
+        return tf.keras.layers.Lambda(
+            lambda x: tf.zeros([tf.shape(x)[0], 1]),
+            name=name,
+        )(list(input_layer_dict.values())[0])
 
     cross_weights = []
     for i in range(len(cross_fc)):
@@ -358,8 +362,10 @@ def get_cross_logits(
             cross_weights.append(cross_weight)
 
     if len(cross_weights) == 0:
-        batch_size = tf.shape(list(input_layer_dict.values())[0])[0]
-        return tf.zeros([batch_size, 1], name=name)
+        return tf.keras.layers.Lambda(
+            lambda x: tf.zeros([tf.shape(x)[0], 1]),
+            name=name,
+        )(list(input_layer_dict.values())[0])
 
     if len(cross_weights) == 1:
         cross_logits = cross_weights[0]

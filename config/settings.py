@@ -11,11 +11,16 @@ from utils.helpers import load_env_with_fallback
 # 自动加载环境变量
 load_env_with_fallback()
 
-PROCESSED_DATA_PATH = os.getenv("PROCESSED_DATA_PATH", "./processed_data")
+PROCESSED_DATA_PATH = os.getenv("PROCESSED_DATA_PATH", "./data/processed_data")
 
 DATASET_CONFIG = {
     "kuairand_data": {
         "dataset_name": "kuairand_data",
+        # 新版 FeatureVocabulary 对象路径（完整信息）
+        "vocabulary_path": os.path.join(
+            PROCESSED_DATA_PATH, "feature_dict", "kuairand_vocabulary.pkl"
+        ),
+        # 兼容旧版 feature_dict 路径（{feature_name: vocab_size}）
         "dict_path": os.path.join(
             PROCESSED_DATA_PATH, "feature_dict", "kuairand_feature_dict.pkl"
         ),

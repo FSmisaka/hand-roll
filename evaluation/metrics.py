@@ -1,7 +1,7 @@
 """
 评估指标
 
-包含 AUC、gAUC (分组 AUC)、排序指标等。
+包含 AUC、gAUC (分组 AUC) 等。
 """
 
 import logging
@@ -12,6 +12,22 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 logger = logging.getLogger(__name__)
+
+
+def auc(
+    test_labels: Union[np.ndarray, list],
+    predictions: np.ndarray,
+) -> float:
+    """计算全局 AUC (ROC-AUC)。
+
+    Args:
+        test_labels: 真实标签，shape (n_samples,)。
+        predictions: 模型预测值，shape (n_samples,)。
+
+    Returns:
+        float: AUC 值。
+    """
+    return float(roc_auc_score(test_labels, predictions.flatten()))
 
 
 def group_auc(

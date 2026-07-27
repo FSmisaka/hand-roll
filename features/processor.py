@@ -11,7 +11,7 @@ import numpy as np
 from tqdm import tqdm
 
 from core.feature_column import FeatureColumn
-from config.settings import DATASET_CONFIG
+from config.settings import DATASET_CONFIG, build_dataset_config
 from data.data_utils import read_pkl_data
 
 logger = logging.getLogger(__name__)
@@ -122,8 +122,9 @@ def prepare_features(
     # 如果未定义特征，直接返回原始数据
     if not features_config or not features_config.get("features"):
         dataset_name = features_config.get("dataset_name") if features_config else None
+        variant = features_config.get("variant", "1K") if features_config else "1K"
         ds_config = dataset_config or (
-            DATASET_CONFIG.get(dataset_name, None) if dataset_name else None
+            build_dataset_config(variant).get(dataset_name, None) if dataset_name else None
         )
         feature_dict = None
         if ds_config is not None:
@@ -141,10 +142,14 @@ def prepare_features(
     if not dataset_name:
         raise ValueError("dataset_name must be specified in features config")
 
-    if dataset_config is None and dataset_name not in DATASET_CONFIG:
-        raise ValueError(f"Dataset '{dataset_name}' not found in DATASET_CONFIG")
+    if dataset_config is None:
+        variant = features_config.get("variant", "1K")
+        ds_config_all = build_dataset_config(variant)
+        if dataset_name not in ds_config_all:
+            raise ValueError(f"Dataset '{dataset_name}' not found in config for variant '{variant}'")
+        dataset_config = ds_config_all[dataset_name]
 
-    ds_config = dataset_config or DATASET_CONFIG[dataset_name]
+    ds_config = dataset_config
 
     # 加载特征词典
     feature_dict = read_pkl_data(ds_config["dict_path"])

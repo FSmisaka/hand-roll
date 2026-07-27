@@ -16,6 +16,7 @@ from utils import build_metrics_table, build_model_comparison_table
 
 def run_experiment(
     model_name: str,
+    variant: str = "1K",
     verbose: bool = True,
     return_metrics: bool = False,
 ) -> Dict[str, Any]:
@@ -27,6 +28,7 @@ def run_experiment(
 
     Args:
         model_name: 模型配置名称，如 'wide_deep'。
+        variant: 数据集变体，``"1K"`` 或 ``"27K"``。
         verbose: 是否打印评估指标表格。
         return_metrics: 是否返回评估指标字典。
 
@@ -34,10 +36,14 @@ def run_experiment(
         如果 return_metrics=True，返回评估指标字典。
 
     Example:
-        >>> metrics = run_experiment('wide_deep', return_metrics=True)
+        >>> metrics = run_experiment('wide_deep', variant='27K', return_metrics=True)
     """
     # 1. 加载配置
     config = load_config(model_name)
+
+    # 将 variant 注入配置（下游模块据此选择正确的数据路径）
+    config.data["variant"] = variant
+    config.features["variant"] = variant
 
     # 2. 加载数据
     train_data, test_data = load_data(config.data)
@@ -65,6 +71,7 @@ def run_experiment(
 
 def compare_models(
     models: List[str],
+    variant: str = "1K",
     verbose: bool = True,
     return_results: bool = False,
 ) -> Union[None, Tuple[Dict[str, Dict[str, Any]], str]]:
@@ -73,6 +80,7 @@ def compare_models(
 
     Args:
         models: 模型名称列表，如 ['wide_deep', 'deepfm']。
+        variant: 数据集变体，``"1K"`` 或 ``"27K"``。
         verbose: 是否打印比较表格。
         return_results: 是否返回结果字典。
 
@@ -88,6 +96,8 @@ def compare_models(
 
     for display_name, cfg in normalized:
         try:
+            cfg.data["variant"] = variant
+            cfg.features["variant"] = variant
             train_data, test_data = load_data(cfg.data)
             feature_columns, processed_data = prepare_features(
                 cfg.features, train_data, test_data, verbose=False

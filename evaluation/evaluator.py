@@ -9,10 +9,9 @@ from typing import Dict, Any, List, Tuple, Union
 
 import numpy as np
 import tensorflow as tf
-from sklearn.metrics import roc_auc_score
 
 from core.feature_column import FeatureColumn
-from .metrics import group_auc
+from .metrics import group_auc, auc
 
 logger = logging.getLogger(__name__)
 
@@ -128,10 +127,10 @@ def evaluate_ranking_model(
                 labels_array = test_labels
                 suffix = f"_task{idx}"
 
-            auc = roc_auc_score(labels_array, preds.flatten())
-            gauc, valid_users = group_auc(test_features, labels_array, preds)
-            metrics[f"auc{suffix}"] = auc
-            metrics[f"gauc{suffix}"] = gauc
+            auc_val = auc(labels_array, preds)
+            gauc_val, valid_users = group_auc(test_features, labels_array, preds)
+            metrics[f"auc{suffix}"] = auc_val
+            metrics[f"gauc{suffix}"] = gauc_val
             metrics[f"val_user{suffix}"] = valid_users
             evaluated += 1
 
@@ -157,8 +156,8 @@ def evaluate_ranking_model(
         else:
             test_labels_array = test_labels
 
-        auc = roc_auc_score(test_labels_array, predictions.flatten())
-        gauc, valid_users = group_auc(
+        auc_val = auc(test_labels_array, predictions)
+        gauc_val, valid_users = group_auc(
             test_features, test_labels_array, predictions
         )
-        return {"auc": auc, "gauc": gauc, "val_user": valid_users}
+        return {"auc": auc_val, "gauc": gauc_val, "val_user": valid_users}

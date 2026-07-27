@@ -6,6 +6,9 @@
 支持两种数据格式:
 - 新版 FeatureVocabulary (kuairand_vocabulary.pkl)
 - 旧版 feature_dict ({feature_name: vocab_size})
+
+通过 data_config["variant"] 控制使用哪个数据集变体（1K/27K），
+不同变体的处理后数据存放在独立子目录中，无需手动清理。
 """
 
 import os
@@ -20,7 +23,7 @@ RAW_DATA_PATH = os.getenv("RAW_DATA_PATH", "./data/raw_data")
 if not RAW_DATA_PATH:
     raise ValueError("RAW_DATA_PATH 未设置，请在 .env 中配置")
 
-from config.settings import DATASET_CONFIG
+from config.settings import build_dataset_config
 from .data_utils import read_pkl_data
 from .preprocess.kuairand import preprocess as kuairand_preprocess
 
@@ -34,6 +37,7 @@ def load_data(data_config: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, An
     Args:
         data_config: 数据配置字典，需包含:
             - dataset_name: 数据集名称
+            - variant: 数据集变体（"1K" 或 "27K"），默认 "1K"
 
     Returns:
         (train_data, test_data) 元组
@@ -42,24 +46,31 @@ def load_data(data_config: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, An
     if not dataset_name:
         raise ValueError("dataset_name 须在数据配置中指定")
 
-    if dataset_name not in DATASET_CONFIG:
+    variant = data_config.get("variant", "1K")
+
+    # 使用 variant-scoped 配置（不同变体的数据路径独立）
+    ds_config_all = build_dataset_config(variant)
+    if dataset_name not in ds_config_all:
         raise ValueError(
-            f"Dataset '{dataset_name}' 在 DATASET_CONFIG 中未找到。"
-            f"可用: {list(DATASET_CONFIG.keys())}"
+            f"Dataset '{dataset_name}' 在配置中未找到。"
+            f"可用: {list(ds_config_all.keys())}"
         )
 
-    dataset_config = DATASET_CONFIG[dataset_name]
+    dataset_config = ds_config_all[dataset_name]
     output_data_key = "train_eval_sample_final"
     dict_path = Path(dataset_config[output_data_key])
 
     # 如果处理后的数据不存在，先预处理
     if not dict_path.exists():
-        print("处理后的数据不存在，开始预处理...")
+        print(f"处理后的数据不存在（variant={variant}），开始预处理...")
         raw_data_path = Path(RAW_DATA_PATH)
 
         if dataset_name == "kuairand_data":
-            input_path = raw_data_path / "kuairand" / "KuaiRand-1K"
-            kuairand_preprocess(input_path, dict_path.parent.parent)
+            from .preprocess.kuairand.schema import get_variant_dir
+            subdir = get_variant_dir(variant)
+            input_path = raw_data_path / "kuairand" / subdir
+            # dict_path.parent.parent = processed_data/{variant}/
+            kuairand_preprocess(input_path, dict_path.parent.parent, variant=variant)
         else:
             raise ValueError(f"未知数据集: {dataset_name}")
 

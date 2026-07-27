@@ -1,22 +1,103 @@
 """
 KuaiRand 数据集 Schema 定义
 
-集中管理 KuaiRand-1K 数据集的所有字段名、特征分组和数据类型。
+集中管理 KuaiRand 数据集（1K / 27K）的所有字段名、特征分组和数据类型。
 这是整个数据处理流程的「单一真相源」——所有下游模块引用此处定义，
 而非硬编码列名。
 
 数据来源: https://kuairand.com
 """
 
+from typing import Dict, List
+
 # ═══════════════════════════════════════════════════════════════════════
-# 日志文件列表
+# 日志文件列表（按数据变体）
 # ═══════════════════════════════════════════════════════════════════════
 
-LOG_FILES = {
-    "standard_early": "log_standard_4_08_to_4_21_1k.csv",   # 4/08 - 4/21 标准推荐日志
-    "standard_late": "log_standard_4_22_to_5_08_1k.csv",    # 4/22 - 5/08 标准推荐日志
-    "random": "log_random_4_22_to_5_08_1k.csv",              # 4/22 - 5/08 随机曝光日志
+# KuaiRand-1K: 所有日志文件为单文件
+_LOG_FILES_1K: Dict[str, List[str]] = {
+    "standard_early": ["log_standard_4_08_to_4_21_1k.csv"],   # 4/08 - 4/21 标准推荐日志
+    "standard_late":  ["log_standard_4_22_to_5_08_1k.csv"],    # 4/22 - 5/08 标准推荐日志
+    "random":         ["log_random_4_22_to_5_08_1k.csv"],       # 4/22 - 5/08 随机曝光日志
 }
+
+# KuaiRand-27K: standard 日志拆为两个 part，random 为单文件
+_LOG_FILES_27K: Dict[str, List[str]] = {
+    "standard_early": [
+        "log_standard_4_08_to_4_21_27k_part1.csv",
+        "log_standard_4_08_to_4_21_27k_part2.csv",
+    ],
+    "standard_late": [
+        "log_standard_4_22_to_5_08_27k_part1.csv",
+        "log_standard_4_22_to_5_08_27k_part2.csv",
+    ],
+    "random": ["log_random_4_22_to_5_08_27k.csv"],
+}
+
+# 特征文件定义（按数据变体）
+_FEATURE_FILES: Dict[str, dict] = {
+    "1K": {
+        "user_features": "user_features_1k.csv",
+        "video_features_basic": "video_features_basic_1k.csv",
+        "video_features_statistic": ["video_features_statistic_1k.csv"],
+    },
+    "27K": {
+        "user_features": "user_features_27k.csv",
+        "video_features_basic": "video_features_basic_27k.csv",
+        "video_features_statistic": [
+            "video_features_statistic_27k_part1.csv",
+            "video_features_statistic_27k_part2.csv",
+            "video_features_statistic_27k_part3.csv",
+        ],
+    },
+}
+
+# 数据子目录名
+VARIANT_DIR: Dict[str, str] = {
+    "1K": "KuaiRand-1K",
+    "27K": "KuaiRand-27K",
+}
+
+
+def get_log_files(variant: str = "1K") -> Dict[str, List[str]]:
+    """返回指定变体的日志文件列表。
+
+    Args:
+        variant: 数据集变体，``"1K"`` 或 ``"27K"``。
+
+    Returns:
+        {log_key: [file_names]} 映射，每个值为文件名列表（支持多 part）。
+    """
+    mapping = {"1K": _LOG_FILES_1K, "27K": _LOG_FILES_27K}
+    if variant not in mapping:
+        raise ValueError(f"未知数据集变体: {variant}，可选: {list(mapping.keys())}")
+    return mapping[variant]
+
+
+def get_feature_files(variant: str = "1K") -> dict:
+    """返回指定变体的特征文件名。
+
+    Args:
+        variant: 数据集变体，``"1K"`` 或 ``"27K"``。
+
+    Returns:
+        包含 ``user_features``, ``video_features_basic``, ``video_features_statistic`` 的字典。
+        statistic 值为列表（支持多 part）。
+    """
+    if variant not in _FEATURE_FILES:
+        raise ValueError(f"未知数据集变体: {variant}，可选: {list(_FEATURE_FILES.keys())}")
+    return _FEATURE_FILES[variant]
+
+
+def get_variant_dir(variant: str = "1K") -> str:
+    """返回指定变体的数据子目录名。"""
+    if variant not in VARIANT_DIR:
+        raise ValueError(f"未知数据集变体: {variant}，可选: {list(VARIANT_DIR.keys())}")
+    return VARIANT_DIR[variant]
+
+
+# 向后兼容: LOG_FILES 默认指向 1K（单文件 → 字符串形式）
+LOG_FILES = {k: v[0] for k, v in _LOG_FILES_1K.items()}
 
 # ═══════════════════════════════════════════════════════════════════════
 # 日志字段定义

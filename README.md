@@ -1,6 +1,6 @@
 # Hand-Roll: 手搓推荐算法
 
-从零手写经典与前沿推荐算法，在 KuaiRand-1K 真实推荐数据集上训练与评估。
+手搓推荐算法，在 KuaiRand 数据集上训练与评估。
 
 ## 项目结构
 
@@ -33,10 +33,15 @@ hand-roll/
 │   │       └── assembler.py         # Stage 4: 分片 + 导出
 │   ├── raw_data/                    # 原始数据集（不纳入版本控制）
 │   │   └── kuairand/
-│   │       └── KuaiRand-1K/
-│   └── processed_data/              # 处理后的数据（可复现，不纳入版本控制）
-│       ├── feature_dict/
-│       └── train_eval_sample_final/
+│   │       ├── KuaiRand-1K/          # 1K 变体（默认）
+│   │       └── KuaiRand-27K/         # 27K 变体（完整数据集）
+│   └── processed_data/              # 处理后的数据（按变体分目录，不纳入版本控制）
+│       ├── 1K/                      # --variant 1K 的缓存
+│       │   ├── feature_dict/
+│       │   └── train_eval_sample_final/
+│       └── 27K/                     # --variant 27K 的缓存
+│           ├── feature_dict/
+│           └── train_eval_sample_final/
 ├── features/                       # 特征工程
 │   └── processor.py                # FeatureColumn 构建 + 数据预处理
 ├── training/                       # 训练流水线
@@ -102,7 +107,11 @@ pip install -r requirements.txt
 
 ### 2. 准备数据
 
-将 KuaiRand-1K 数据集放入 `data/raw_data/kuairand/KuaiRand-1K/`：
+项目支持 **KuaiRand-1K**（默认，轻量级）和 **KuaiRand-27K**（完整数据集）两个变体。
+
+#### KuaiRand-1K
+
+将数据集放入 `data/raw_data/kuairand/KuaiRand-1K/`：
 
 ```
 data/raw_data/kuairand/KuaiRand-1K/
@@ -115,11 +124,37 @@ data/raw_data/kuairand/KuaiRand-1K/
     └── video_features_statistic_1k.csv
 ```
 
-数据集下载: [KuaiRand 官网](https://kuairand.com) 或执行:
+下载: [KuaiRand 官网](https://kuairand.com) 或执行:
 
 ```bash
 wget https://chongming.myds.me:61364/data/KuaiRand-1K.tar.gz --no-check-certificate
 tar -zxvf KuaiRand-1K.tar.gz -C data/raw_data/kuairand/
+```
+
+#### KuaiRand-27K
+
+27K 的日志文件和视频统计特征被拆分为多个 part 文件（自动拼接）：
+
+```
+data/raw_data/kuairand/KuaiRand-27K/
+└── data/
+    ├── log_standard_4_08_to_4_21_27k_part1.csv
+    ├── log_standard_4_08_to_4_21_27k_part2.csv
+    ├── log_standard_4_22_to_5_08_27k_part1.csv
+    ├── log_standard_4_22_to_5_08_27k_part2.csv
+    ├── log_random_4_22_to_5_08_27k.csv
+    ├── user_features_27k.csv
+    ├── video_features_basic_27k.csv
+    ├── video_features_statistic_27k_part1.csv
+    ├── video_features_statistic_27k_part2.csv
+    └── video_features_statistic_27k_part3.csv
+```
+
+下载:
+
+```bash
+wget https://chongming.myds.me:61364/data/KuaiRand-27K.tar.gz --no-check-certificate
+tar -zxvf KuaiRand-27K.tar.gz -C data/raw_data/kuairand/
 ```
 
 ### 3. 配置环境变量
@@ -128,22 +163,32 @@ tar -zxvf KuaiRand-1K.tar.gz -C data/raw_data/kuairand/
 cp .env.example .env
 ```
 
-默认配置即可使用（`RAW_DATA_PATH=./data`, `PROCESSED_DATA_PATH=./processed_data`）。
+默认配置即可使用。`.env` 中的 `KUAIRAND_VARIANT` 仅设置**默认值**，每次运行都可通过 CLI 覆盖。
 
 ### 4. 运行训练
 
 ```bash
-# 训练 Wide & Deep（首次运行会自动预处理数据）
+# 使用默认变体（1K）训练 Wide & Deep
 python run.py --model wide_deep
 
+# 使用 27K 完整数据集训练（一键切换，无需清理缓存）
+python run.py --model wide_deep --variant 27K
+
 # 自定义训练参数
-python run.py --model wide_deep --epochs 5 --batch-size 512
+python run.py --model wide_deep --variant 1K --epochs 5 --batch-size 512
 
 # 静默模式
 python run.py --model wide_deep --quiet
 ```
 
-首次运行会自动预处理数据（约需数分钟），处理后的数据缓存在 `processed_data/` 中，后续运行直接加载。
+首次使用某个变体时会自动预处理数据（1K 约数分钟，27K 约 30-60 分钟），处理后的数据缓存在 `data/processed_data/{variant}/` 中。**不同变体的缓存彼此独立，后续运行直接加载。**
+
+```bash
+# 快速验证：先用 1K 调试，再切 27K 正式训练
+python run.py --model wide_deep --variant 1K   # 预处理 1K → 训练
+python run.py --model wide_deep --variant 27K  # 预处理 27K → 训练（1K 缓存不受影响）
+python run.py --model wide_deep --variant 1K   # 直接加载 1K 缓存，秒级启动
+```
 
 ## 添加新模型
 
@@ -307,11 +352,11 @@ MODEL_REGISTRY = {
 
 方法二：修改全局特征 Schema
 
-编辑 `data/preprocess/kuairand/schema.py`，然后删除 `processed_data/` 重新预处理:
+编辑 `data/preprocess/kuairand/schema.py`，然后删除对应变体的缓存重新预处理:
 
 ```bash
-rm -rf processed_data/
-python run.py --model wide_deep
+rm -rf data/processed_data/1K/        # 或 data/processed_data/27K/
+python run.py --model wide_deep --variant 1K
 ```
 
 ### 调整特征工程策略
@@ -338,28 +383,34 @@ python run.py --model wide_deep
 ### 数据集概览
 
 [KuaiRand](https://kuairand.com) 是快手 App 发布的去偏序列推荐数据集。
+官方提供三个版本，本项目支持其中两个：
 
-| 属性 | KuaiRand-1K |
-|------|------------|
-| 用户数 | 1,000 |
-| 视频数 | ~4,370,000 |
-| 交互数 | ~11,700,000 |
-| 用户特征 | 30 |
-| 物品特征 | 62 (基础 + 统计) |
-| 反馈信号 | 12 (click, like, follow, ...) |
-| 推荐场景 | 15 个 policies |
-| 时间戳 | ✔️ 毫秒级 |
+| 属性 | KuaiRand-1K | KuaiRand-27K |
+|------|------------|-------------|
+| 用户数 | 1,000 | 27,285 |
+| 视频数 | ~4,370,000 | ~32,040,000 |
+| 交互数 | ~11,700,000 | ~322,280,000 |
+| 用户特征 | 30 | 30 |
+| 物品特征 | 62 (基础 + 统计) | 62 (基础 + 统计) |
+| 反馈信号 | 12 (click, like, follow, ...) | 12 |
+| 推荐场景 | 15 个 policies | 15 个 policies |
+| 时间戳 | ✔️ 毫秒级 | ✔️ 毫秒级 |
+| 压缩大小 | ~1GB | ~9.2GB |
+| 解压大小 | ~4.3GB | ~46GB |
+
+- **KuaiRand-1K** — 从 27K 中抽样 1,000 用户，适合快速实验和开发调试
+- **KuaiRand-27K** — 完整数据集，适合正式训练和论文复现
 
 ### 数据文件使用
 
-| 文件 | 行数 | 在我们的流程中的用途 |
-|------|------|---------------------|
-| `log_standard_4_08_to_4_21` | ~5M | 用户行为历史 → 构建序列特征 |
-| `log_standard_4_22_to_5_08` | ~6.6M | **训练/验证/测试** + 序列继续 |
-| `log_random_4_22_to_5_08` | ~43K | 已加载（可用于去偏学习） |
-| `user_features_1k` | 1,000 | 用户侧特征 |
-| `video_features_basic_1k` | ~4.37M | 视频基础特征 |
-| `video_features_statistic_1k` | ~4.37M | 视频统计特征（日均值） |
+| 文件 | 1K 行数 | 27K 行数 | 在我们的流程中的用途 |
+|------|--------|---------|---------------------|
+| 早期标准日志 | ~5M | ~80M (2 parts) | 用户行为历史 → 构建序列特征 |
+| 后期标准日志 | ~6.6M | ~106M (2 parts) | **训练/验证/测试** + 序列继续 |
+| 随机曝光日志 | ~43K | ~510K | 已加载（可用于去偏学习） |
+| 用户特征 | 1,000 | 27,285 | 用户侧特征 |
+| 视频基础特征 | ~4.37M | ~32M | 视频基础特征 |
+| 视频统计特征 | ~4.37M | ~32M (3 parts) | 视频统计特征（日均值） |
 
 ### 可用的反馈标签
 
@@ -373,6 +424,81 @@ python run.py --model wide_deep
 ```python
 "task_names": ["is_click", "is_like", "is_follow"],
 ```
+
+### 切换数据集变体
+
+通过 **CLI 参数** `--variant` 在运行时自由选择数据集，无需修改配置文件或手动清理缓存。
+
+```bash
+# 1K 快速实验（默认）
+python run.py --model wide_deep --variant 1K
+
+# 27K 完整训练
+python run.py --model wide_deep --variant 27K
+
+# 自由切换，缓存独立，互不影响
+python run.py --model wide_deep --variant 1K   # 预处理 1K（首次）→ 训练
+python run.py --model wide_deep --variant 27K  # 预处理 27K（首次）→ 训练
+python run.py --model wide_deep --variant 1K   # 直接加载 1K 缓存，秒启
+```
+
+也可以在 `.env` 中设置默认变体（CLI 参数会覆盖它）：
+
+```bash
+# .env
+KUAIRAND_VARIANT=1K   # 默认值，--variant 可覆盖
+```
+
+**缓存机制：** 不同变体的预处理数据存放在独立子目录，可共存：
+
+```
+data/processed_data/
+├── 1K/                          ← --variant 1K 的缓存
+│   ├── feature_dict/
+│   │   ├── kuairand_vocabulary.pkl
+│   │   └── kuairand_feature_dict.pkl
+│   └── train_eval_sample_final/
+│       └── kuairand_train_eval.pkl
+└── 27K/                         ← --variant 27K 的缓存
+    ├── feature_dict/
+    │   ├── kuairand_vocabulary.pkl
+    │   └── kuairand_feature_dict.pkl
+    └── train_eval_sample_final/
+        └── kuairand_train_eval.pkl
+```
+
+### 数据集配置原理
+
+项目通过 **分层配置 + CLI 注入** 实现灵活的数据集切换：
+
+```
+python run.py --variant 27K      ← CLI 参数（最高优先级）
+  │
+experiment.py                    ← 注入 variant 到 config.data / config.features
+  │
+config/settings.py               ← build_dataset_config(variant) → variant-scoped 输出路径
+  │
+data/loader.py                   ← 根据 variant 定位输入目录 + 检查/触发预处理
+  │
+data/preprocess/kuairand/
+  ├── schema.py                  ← get_log_files(variant) / get_feature_files(variant)
+  ├── raw_loader.py              ← _read_multi_part() 自动拼接多 part 文件
+  ├── feature_engineer.py        ← 变体无关
+  ├── sequence_builder.py        ← 变体无关
+  └── assembler.py               ← 变体无关
+```
+
+| 模块 | 变体相关？ | 说明 |
+|------|----------|------|
+| `run.py` | ✅ CLI 入口 | `--variant {1K,27K}` 参数 |
+| `experiment.py` | ✅ 注入层 | 将 variant 注入 config dict，流向所有下游 |
+| `settings.py` | ✅ 路径构建 | `build_dataset_config(variant)` 返回 variant-scoped 路径 |
+| `schema.py` | ✅ 文件名清单 | `get_log_files(variant)` 返回不同文件名列表 |
+| `raw_loader.py` | ✅ 文件读取 | `_read_multi_part()` 自动拼接多 part 文件 |
+| `loader.py` | ✅ 路由 | 根据 variant 选择原始数据目录 + 输出目录 |
+| `feature_engineer.py` | ❌ | 特征词典构建和编码对两个变体完全相同 |
+| `sequence_builder.py` | ❌ | 序列构建逻辑完全相同 |
+| `assembler.py` | ❌ | 分片/分桶/导出逻辑完全相同 |
 
 ## 已实现 / 计划中的模型
 

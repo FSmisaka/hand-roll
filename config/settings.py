@@ -23,13 +23,13 @@ def build_dataset_config(variant: str = "1K") -> dict:
     """
     为指定变体构建数据集配置（路径包含变体，可共存）。
 
-    每个变体的处理后数据存放在独立子目录::
+    每个变体的处理后数据存放在独立子目录（目录名与原始数据一致）::
 
         processed_data/
-        ├── 1K/
+        ├── KuaiRand-1K/
         │   ├── feature_dict/
         │   └── train_eval_sample_final/
-        └── 27K/
+        └── KuaiRand-27K/
             ├── feature_dict/
             └── train_eval_sample_final/
 
@@ -46,7 +46,7 @@ def build_dataset_config(variant: str = "1K") -> dict:
     if variant not in ("1K", "27K"):
         raise ValueError(f"数据集变体必须是 '1K' 或 '27K'，当前值: {variant}")
 
-    base = os.path.join(PROCESSED_DATA_PATH, variant)
+    base = os.path.join(PROCESSED_DATA_PATH, f"KuaiRand-{variant}")
 
     return {
         "kuairand_data": {

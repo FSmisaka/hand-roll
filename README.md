@@ -32,14 +32,13 @@ hand-roll/
 │   │       ├── sequence_builder.py  # Stage 3: 用户行为序列构建
 │   │       └── assembler.py         # Stage 4: 分片 + 导出
 │   ├── raw_data/                    # 原始数据集（不纳入版本控制）
-│   │   └── kuairand/
-│   │       ├── KuaiRand-1K/          # 1K 变体（默认）
-│   │       └── KuaiRand-27K/         # 27K 变体（完整数据集）
-│   └── processed_data/              # 处理后的数据（按变体分目录，不纳入版本控制）
-│       ├── 1K/                      # --variant 1K 的缓存
+│   │   ├── KuaiRand-1K/             # 1K 变体（默认）
+│   │   └── KuaiRand-27K/            # 27K 变体（完整数据集）
+│   └── processed_data/              # 处理后的数据（与原数据同名目录，不纳入版本控制）
+│       ├── KuaiRand-1K/             # --variant 1K 的缓存
 │       │   ├── feature_dict/
 │       │   └── train_eval_sample_final/
-│       └── 27K/                     # --variant 27K 的缓存
+│       └── KuaiRand-27K/            # --variant 27K 的缓存
 │           ├── feature_dict/
 │           └── train_eval_sample_final/
 ├── features/                       # 特征工程
@@ -111,10 +110,10 @@ pip install -r requirements.txt
 
 #### KuaiRand-1K
 
-将数据集放入 `data/raw_data/kuairand/KuaiRand-1K/`：
+将数据集放入 `data/raw_data/KuaiRand-1K/`：
 
 ```
-data/raw_data/kuairand/KuaiRand-1K/
+data/raw_data/KuaiRand-1K/
 └── data/
     ├── log_standard_4_08_to_4_21_1k.csv
     ├── log_standard_4_22_to_5_08_1k.csv
@@ -128,7 +127,7 @@ data/raw_data/kuairand/KuaiRand-1K/
 
 ```bash
 wget https://chongming.myds.me:61364/data/KuaiRand-1K.tar.gz --no-check-certificate
-tar -zxvf KuaiRand-1K.tar.gz -C data/raw_data/kuairand/
+tar -zxvf KuaiRand-1K.tar.gz -C data/raw_data/
 ```
 
 #### KuaiRand-27K
@@ -136,7 +135,7 @@ tar -zxvf KuaiRand-1K.tar.gz -C data/raw_data/kuairand/
 27K 的日志文件和视频统计特征被拆分为多个 part 文件（自动拼接）：
 
 ```
-data/raw_data/kuairand/KuaiRand-27K/
+data/raw_data/KuaiRand-27K/
 └── data/
     ├── log_standard_4_08_to_4_21_27k_part1.csv
     ├── log_standard_4_08_to_4_21_27k_part2.csv
@@ -154,7 +153,7 @@ data/raw_data/kuairand/KuaiRand-27K/
 
 ```bash
 wget https://chongming.myds.me:61364/data/KuaiRand-27K.tar.gz --no-check-certificate
-tar -zxvf KuaiRand-27K.tar.gz -C data/raw_data/kuairand/
+tar -zxvf KuaiRand-27K.tar.gz -C data/raw_data/
 ```
 
 ### 3. 配置环境变量
@@ -181,7 +180,7 @@ python run.py --model wide_deep --variant 1K --epochs 5 --batch-size 512
 python run.py --model wide_deep --quiet
 ```
 
-首次使用某个变体时会自动预处理数据（1K 约数分钟，27K 约 30-60 分钟），处理后的数据缓存在 `data/processed_data/{variant}/` 中。**不同变体的缓存彼此独立，后续运行直接加载。**
+首次使用某个变体时会自动预处理数据（1K 约数分钟，27K 约 30-60 分钟），处理后的数据缓存在 `data/processed_data/KuaiRand-{variant}/` 中。**不同变体的缓存彼此独立，后续运行直接加载。**
 
 ```bash
 # 快速验证：先用 1K 调试，再切 27K 正式训练
@@ -355,7 +354,7 @@ MODEL_REGISTRY = {
 编辑 `data/preprocess/kuairand/schema.py`，然后删除对应变体的缓存重新预处理:
 
 ```bash
-rm -rf data/processed_data/1K/        # 或 data/processed_data/27K/
+rm -rf data/processed_data/KuaiRand-1K/        # 或 data/processed_data/KuaiRand-27K/
 python run.py --model wide_deep --variant 1K
 ```
 
@@ -374,9 +373,12 @@ python run.py --model wide_deep --variant 1K
 
 ### 添加新数据集
 
-1. 在 `data/preprocess/` 下仿照 `kuairand/` 创建新数据集的子包
-2. 在 `config/settings.py` 的 `DATASET_CONFIG` 中添加路径配置
-3. 在 `data/loader.py` 的 `load_data()` 中添加数据集分支
+约定：原始数据直接放在 `data/raw_data/` 下，处理后数据放在 `data/processed_data/` 下的同名目录中，预处理代码放在 `data/preprocess/` 下。
+
+1. 将原始数据集目录直接放入 `data/raw_data/`（例如 `data/raw_data/NewDataset/`）
+2. 在 `data/preprocess/` 下仿照 `kuairand/` 创建新数据集的预处理子包
+3. 在 `config/settings.py` 的 `build_dataset_config()` 中添加处理后数据的路径配置（使用与原始数据相同的目录名）
+4. 在 `data/loader.py` 的 `load_data()` 中添加数据集分支
 
 ## KuaiRand 数据集
 
@@ -453,13 +455,13 @@ KUAIRAND_VARIANT=1K   # 默认值，--variant 可覆盖
 
 ```
 data/processed_data/
-├── 1K/                          ← --variant 1K 的缓存
+├── KuaiRand-1K/                  ← --variant 1K 的缓存
 │   ├── feature_dict/
 │   │   ├── kuairand_vocabulary.pkl
 │   │   └── kuairand_feature_dict.pkl
 │   └── train_eval_sample_final/
 │       └── kuairand_train_eval.pkl
-└── 27K/                         ← --variant 27K 的缓存
+└── KuaiRand-27K/                 ← --variant 27K 的缓存
     ├── feature_dict/
     │   ├── kuairand_vocabulary.pkl
     │   └── kuairand_feature_dict.pkl

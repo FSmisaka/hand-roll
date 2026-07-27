@@ -68,8 +68,8 @@ def load_data(data_config: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, An
         if dataset_name == "kuairand_data":
             from .preprocess.kuairand.schema import get_variant_dir
             subdir = get_variant_dir(variant)
-            input_path = raw_data_path / "kuairand" / subdir
-            # dict_path.parent.parent = processed_data/{variant}/
+            input_path = raw_data_path / subdir
+            # dict_path.parent.parent = processed_data/KuaiRand-{variant}/
             kuairand_preprocess(input_path, dict_path.parent.parent, variant=variant)
         else:
             raise ValueError(f"未知数据集: {dataset_name}")

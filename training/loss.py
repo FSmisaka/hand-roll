@@ -3,7 +3,7 @@
 """
 
 import tensorflow as tf
-from tensorflow.keras import backend as K
+from keras import backend as K
 
 
 def contrastive_loss(y_true, y_pred, temperature=0.1):

@@ -8,7 +8,7 @@
 from collections import OrderedDict
 
 import tensorflow as tf
-from tensorflow.keras.layers import Input, Embedding
+from keras.layers import Input, Embedding
 
 from .layers import SequenceMeanPoolingLayer, BiasOnly
 

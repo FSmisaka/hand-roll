@@ -7,7 +7,7 @@ FeatureColumn 是框架中特征的统一描述单元，定义了特征的类型
 
 from typing import Union, List
 from dataclasses import dataclass, field
-from tensorflow.keras.initializers import Initializer
+from keras.initializers import Initializer
 
 
 @dataclass

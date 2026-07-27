@@ -8,8 +8,8 @@ from typing import Callable, List, Optional, Union
 
 import numpy as np
 import tensorflow as tf
-from tensorflow.keras import backend as K
-from tensorflow.keras.regularizers import l2
+from keras import backend as K
+from keras.regularizers import l2
 
 
 # ─── 基础层 ───────────────────────────────────────────────────────

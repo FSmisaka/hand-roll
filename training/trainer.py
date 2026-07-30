@@ -13,6 +13,7 @@ import platform
 
 import numpy as np
 import tensorflow as tf
+from tqdm import tqdm
 
 from core.feature_column import FeatureColumn
 from features.processor import apply_training_preprocessing
@@ -247,6 +248,43 @@ def train_model(
         fit_kwargs["validation_data"] = validation_data
     else:
         fit_kwargs["validation_split"] = validation_split
+
+    class _EpochProgressCallback(tf.keras.callbacks.Callback):
+        """单行 tqdm 进度条回调——实时显示 batch 进度，不刷屏。"""
+
+        def __init__(self):
+            super().__init__()
+            self._pbar = None
+
+        def on_epoch_begin(self, epoch, logs=None):
+            steps = self.params.get("steps", None)
+            total_epochs = self.params["epochs"]
+            self._pbar = tqdm(
+                total=steps,
+                desc=f"Epoch {epoch + 1}/{total_epochs}",
+                unit="batch",
+                bar_format="{desc}: {percentage:3.0f}%|{bar}| "
+                           "{n_fmt}/{total_fmt} [{elapsed}<{remaining}, {rate_fmt}]",
+            )
+
+        def on_train_batch_end(self, batch, logs=None):
+            if self._pbar is None:
+                return
+            if logs:
+                loss = logs.get("loss", 0)
+                self._pbar.set_postfix(loss=f"{loss:.4f}", refresh=False)
+            self._pbar.update(1)
+
+        def on_epoch_end(self, epoch, logs=None):
+            if self._pbar is not None:
+                self._pbar.close()
+                self._pbar = None
+            if logs:
+                loss = logs.get("loss", "?")
+                val_loss = logs.get("val_loss", "?")
+                print(f"  Epoch {epoch + 1} 完成 | loss: {loss:.4f} | val_loss: {val_loss}")
+
+    fit_kwargs.setdefault("callbacks", []).append(_EpochProgressCallback())
 
     history = model.fit(train_features, labels_for_fit, **fit_kwargs)
 

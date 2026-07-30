@@ -48,3 +48,4 @@ Thumbs.db
 data/raw_data/
 data/processed_data/
 mlruns/
+mlflow.db

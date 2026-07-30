@@ -74,7 +74,7 @@ CONFIG: Dict[str, Any] = {
         "epochs": 10,
         "validation_split": 0.2,
         "verbose": 0,
-        "subsample_size": None,
+        "subsample_size": 300000,
     },
     "evaluation": {
         "model_type": "ranking",

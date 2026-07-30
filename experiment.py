@@ -128,7 +128,8 @@ def run_experiment(
     config.features["variant"] = variant
 
     # ── MLflow: 启动 run，记录参数 ──────────────────────────
-    _start_mlflow_run(model_name, variant, config)
+    if use_mlflow:
+        _start_mlflow_run(model_name, variant, config)
 
     # 2. 加载数据
     train_data, test_data = load_data(config.data)
@@ -150,7 +151,8 @@ def run_experiment(
         print(build_metrics_table(metrics))
 
     # ── MLflow: 记录指标，结束 run ──────────────────────────
-    _end_mlflow_run(metrics)
+    if use_mlflow:
+        _end_mlflow_run(metrics)
 
     if return_metrics:
         return metrics

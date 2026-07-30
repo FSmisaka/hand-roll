@@ -20,7 +20,6 @@ def main():
         epilog="""
         示例:
         python run.py --model wide_deep
-        python run.py --model wide_deep --epochs 5
         python run.py --compare wide_deep
         """,
     )

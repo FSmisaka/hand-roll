@@ -108,6 +108,20 @@ claude --resume 494a8108-5954-40ee-8d37-3930d2c51d70
 pip install -r requirements.txt
 ```
 
+#### Apple Silicon (M 系列芯片) 用户
+
+PyPI 上较新版本的 TensorFlow（2.19+）macOS wheel 可能不含 Metal GPU 支持，导致训练掉到 CPU 上，速度慢 50-100 倍。推荐使用 Python 3.11 + `tensorflow-macos` + `tensorflow-metal`：
+
+```bash
+conda create -n hand-gpu python=3.11 -y
+conda activate hand-gpu
+pip install tensorflow-macos==2.16.2 tensorflow-metal==1.2.0
+pip install -r requirements.txt
+pip install mlflow
+```
+
+> 此方案已验证 Apple M4 Pro Metal GPU 正常工作。Python 3.13 用户暂时无法使用 Metal GPU（PyPI 上 TF 2.20/2.21 均为 CPU-only 构建）。
+
 ### 2. 准备数据
 
 项目支持 **KuaiRand-1K**（默认，轻量级）和 **KuaiRand-27K**（完整数据集）两个变体。
@@ -219,10 +233,13 @@ python run.py --model wide_deep --variant 1K
 启动 MLflow UI 在浏览器中查看、对比实验：
 
 ```bash
-mlflow ui
+mlflow ui --disable-security-middleware
 ```
 
-默认打开 `http://127.0.0.1:5000`。在 UI 中可以：
+> MLflow 3.x 默认启用了安全中间件，会拦截浏览器请求。本地开发环境下使用
+> `--disable-security-middleware` 关闭即可正常访问 `http://127.0.0.1:5000`。
+
+在 UI 中可以：
 - 按指标排序（如按 `gauc` 降序找最佳模型）
 - 对比不同运行的参数差异（如 `training.batch_size` 1024 vs 2048）
 - 筛选实验（按 `model` / `variant` tag）

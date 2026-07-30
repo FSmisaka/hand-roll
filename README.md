@@ -98,6 +98,10 @@ experiment.py
 
 ## 快速开始
 
+### 0. cc
+
+claude --resume 494a8108-5954-40ee-8d37-3930d2c51d70
+
 ### 1. 安装依赖
 
 ```bash
@@ -188,6 +192,58 @@ python run.py --model wide_deep --variant 1K   # 预处理 1K → 训练
 python run.py --model wide_deep --variant 27K  # 预处理 27K → 训练（1K 缓存不受影响）
 python run.py --model wide_deep --variant 1K   # 直接加载 1K 缓存，秒级启动
 ```
+
+## 实验追踪 (MLflow)
+
+项目内置了 [MLflow](https://mlflow.org) 集成，每次运行 `python run.py` 时会**自动记录**所有配置参数和评估指标，无需额外代码。
+
+### 安装
+
+```bash
+pip install mlflow
+```
+
+MLflow 是**可选依赖**——不安装时项目正常运行，只是不记录实验数据。
+
+### 默认行为
+
+运行训练后，MLflow 会在项目根目录下创建 `mlruns/` 目录，存储所有实验记录：
+
+```bash
+python run.py --model wide_deep --variant 1K
+# 训练完成后，参数和指标自动记录到 mlruns/
+```
+
+### 查看实验结果
+
+启动 MLflow UI 在浏览器中查看、对比实验：
+
+```bash
+mlflow ui
+```
+
+默认打开 `http://127.0.0.1:5000`。在 UI 中可以：
+- 按指标排序（如按 `gauc` 降序找最佳模型）
+- 对比不同运行的参数差异（如 `training.batch_size` 1024 vs 2048）
+- 筛选实验（按 `model` / `variant` tag）
+
+### 禁用 MLflow
+
+```bash
+python run.py --model wide_deep --no-mlflow
+```
+
+### 记录内容
+
+| 类别 | 记录项 | 说明 |
+|------|--------|------|
+| **Parameters** | `data.*`, `features.*`, `training.*`, `evaluation.*` | 来自 `config/models/xxx.py` 的 CONFIG 扁平化展开 |
+| **Metrics** | `auc`, `gauc`, `val_user` 等 | 来自 `evaluation/` 的评估指标 |
+| **Tags** | `model`, `variant` | 便于筛选 |
+
+> **注意：** 超长列表（如 `features.features` 的特征定义列表）不会被记录，避免参数面板过于冗长。关键训练超参（batch_size, epochs, optimizer, dnn_units 等）会被完整记录。
+
+详细的 MLflow 配置选项见 [官方文档](https://mlflow.org/docs/latest/tracking.html)。
 
 ## 添加新模型
 
@@ -437,11 +493,6 @@ python run.py --model wide_deep --variant 1K
 
 # 27K 完整训练
 python run.py --model wide_deep --variant 27K
-
-# 自由切换，缓存独立，互不影响
-python run.py --model wide_deep --variant 1K   # 预处理 1K（首次）→ 训练
-python run.py --model wide_deep --variant 27K  # 预处理 27K（首次）→ 训练
-python run.py --model wide_deep --variant 1K   # 直接加载 1K 缓存，秒启
 ```
 
 也可以在 `.env` 中设置默认变体（CLI 参数会覆盖它）：

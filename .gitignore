@@ -47,3 +47,4 @@ Thumbs.db
 *.log
 data/raw_data/
 data/processed_data/
+mlruns/

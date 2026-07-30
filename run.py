@@ -38,16 +38,6 @@ def main():
         help="比较多个模型，如: --compare wide_deep deepfm",
     )
     parser.add_argument(
-        "--epochs",
-        type=int,
-        help="覆盖默认训练轮数",
-    )
-    parser.add_argument(
-        "--batch-size",
-        type=int,
-        help="覆盖默认批次大小",
-    )
-    parser.add_argument(
         "--quiet", "-q",
         action="store_true",
         help="静默模式（不打印指标表格）",
@@ -59,12 +49,23 @@ def main():
         choices=["1K", "27K"],
         help="数据集变体: 1K (默认，1,000 用户) 或 27K (27,000 用户)",
     )
+    parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="禁用 MLflow 实验追踪",
+    )
 
     args = parser.parse_args()
 
     if args.compare:
         print(f"比较模型: {', '.join(args.compare)} (variant={args.variant})")
-        compare_models(args.compare, variant=args.variant, verbose=not args.quiet, return_results=False)
+        compare_models(
+            args.compare,
+            variant=args.variant,
+            verbose=not args.quiet,
+            return_results=False,
+            use_mlflow=not args.no_mlflow,
+        )
     else:
         print(f"运行模型: {args.model} (variant={args.variant})")
         metrics = run_experiment(
@@ -72,6 +73,7 @@ def main():
             variant=args.variant,
             verbose=not args.quiet,
             return_metrics=True,
+            use_mlflow=not args.no_mlflow,
         )
         if metrics:
             print(f"\n训练完成！指标: {list(metrics.keys())}")

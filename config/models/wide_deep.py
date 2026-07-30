@@ -41,6 +41,14 @@ CONFIG: Dict[str, Any] = {
             {"name": "onehot_feat7", "group": ["wide_deep"]},
             {"name": "onehot_feat8", "group": ["wide_deep"]},
             {"name": "onehot_feat9", "group": ["wide_deep"]},
+            {"name": "onehot_feat10", "group": ["wide_deep"]},
+            {"name": "onehot_feat11", "group": ["wide_deep"]},
+            {"name": "onehot_feat12", "group": ["wide_deep"]},
+            {"name": "onehot_feat13", "group": ["wide_deep"]},
+            {"name": "onehot_feat14", "group": ["wide_deep"]},
+            {"name": "onehot_feat15", "group": ["wide_deep"]},
+            {"name": "onehot_feat16", "group": ["wide_deep"]},
+            {"name": "onehot_feat17", "group": ["wide_deep"]},
 
             # ─── 物品稀疏特征 ────────────────────────────
             {"name": "video_id", "group": ["wide_deep", "linear"]},
@@ -63,10 +71,10 @@ CONFIG: Dict[str, Any] = {
         "loss": ["binary_crossentropy"],
         "metrics": ["binary_accuracy"],
         "batch_size": 1024,
-        "epochs": 1,
+        "epochs": 10,
         "validation_split": 0.2,
         "verbose": 0,
-        "subsample_size": 300000,
+        "subsample_size": None,
     },
     "evaluation": {
         "model_type": "ranking",

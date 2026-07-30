@@ -358,7 +358,9 @@ def get_cross_logits(
 
             combined_index = feat_i * fc_j.vocab_size + feat_j
             cross_weight = cross_emb(combined_index)
-            cross_weight = tf.squeeze(cross_weight, axis=-1)
+            cross_weight = tf.keras.layers.Lambda(
+                lambda x: tf.squeeze(x, axis=-1)
+            )(cross_weight)
             cross_weights.append(cross_weight)
 
     if len(cross_weights) == 0:

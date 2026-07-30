@@ -22,8 +22,8 @@ CONFIG: Dict[str, Any] = {
         "task_names": ["is_click"],
         "features": [
             # ─── 用户稀疏特征 ────────────────────────────
-            {"name": "user_id", "group": ["wide_deep", "linear"]},
-            {"name": "user_active_degree", "group": ["wide_deep", "linear"]},
+            {"name": "user_id", "group": ["wide_deep", "linear", "cross"]},
+            {"name": "user_active_degree", "group": ["wide_deep", "linear", "cross"]},
             {"name": "is_live_streamer", "group": ["wide_deep", "linear"]},
             {"name": "is_video_author", "group": ["wide_deep", "linear"]},
             {"name": "follow_user_num_range", "group": ["wide_deep", "linear"]},
@@ -53,11 +53,11 @@ CONFIG: Dict[str, Any] = {
             # ─── 物品稀疏特征 ────────────────────────────
             {"name": "video_id", "group": ["wide_deep", "linear"]},
             {"name": "author_id", "group": ["wide_deep", "linear"]},
-            {"name": "video_type", "group": ["wide_deep", "linear"]},
-            {"name": "upload_type", "group": ["wide_deep", "linear"]},
+            {"name": "video_type", "group": ["wide_deep", "linear", "cross"]},
+            {"name": "upload_type", "group": ["wide_deep", "linear", "cross"]},
             {"name": "visible_status", "group": ["wide_deep", "linear"]},
             {"name": "music_id", "group": ["wide_deep", "linear"]},
-            {"name": "music_type", "group": ["wide_deep", "linear"]},
+            {"name": "music_type", "group": ["wide_deep", "linear", "cross"]},
             {"name": "tag", "group": ["wide_deep", "linear"]},
         ],
     },
@@ -71,10 +71,10 @@ CONFIG: Dict[str, Any] = {
         "loss": ["binary_crossentropy"],
         "metrics": ["binary_accuracy"],
         "batch_size": 1024,
-        "epochs": 10,
+        "epochs": 1,
         "validation_split": 0.2,
         "verbose": 0,
-        "subsample_size": 300000,
+        "subsample_size": None,
     },
     "evaluation": {
         "model_type": "ranking",

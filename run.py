@@ -53,6 +53,12 @@ def main():
         action="store_true",
         help="禁用 MLflow 实验追踪",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="随机种子，用于确保结果可复现（默认: 42）",
+    )
 
     args = parser.parse_args()
 
@@ -64,6 +70,7 @@ def main():
             verbose=not args.quiet,
             return_results=False,
             use_mlflow=not args.no_mlflow,
+            seed=args.seed,
         )
     else:
         print(f"运行模型: {args.model} (variant={args.variant})")
@@ -73,6 +80,7 @@ def main():
             verbose=not args.quiet,
             return_metrics=True,
             use_mlflow=not args.no_mlflow,
+            seed=args.seed,
         )
         if metrics:
             print(f"\n训练完成！指标: {list(metrics.keys())}")

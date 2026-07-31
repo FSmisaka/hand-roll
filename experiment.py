@@ -12,7 +12,7 @@ from data import load_data
 from features import prepare_features
 from training import train_model
 from evaluation import evaluate_model
-from utils import build_metrics_table, build_model_comparison_table
+from utils import build_metrics_table, build_model_comparison_table, set_seed
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +100,7 @@ def run_experiment(
     verbose: bool = True,
     return_metrics: bool = False,
     use_mlflow: bool = True,
+    seed: int = 42,
 ) -> Dict[str, Any]:
     """
     运行完整的推荐模型实验流程。
@@ -113,6 +114,7 @@ def run_experiment(
         verbose: 是否打印评估指标表格。
         return_metrics: 是否返回评估指标字典。
         use_mlflow: 是否使用 MLflow 记录参数和指标（默认 True，需要安装 mlflow）。
+        seed: 随机种子（默认 42），确保结果可复现。
 
     Returns:
         如果 return_metrics=True，返回评估指标字典。
@@ -120,6 +122,9 @@ def run_experiment(
     Example:
         >>> metrics = run_experiment('wide_deep', variant='27K', return_metrics=True)
     """
+    # 0. 设置随机种子（必须在模型构建和训练之前）
+    set_seed(seed)
+
     # 1. 加载配置
     config = load_config(model_name)
 
@@ -165,6 +170,7 @@ def compare_models(
     verbose: bool = True,
     return_results: bool = False,
     use_mlflow: bool = False,
+    seed: int = 42,
 ) -> Union[None, Tuple[Dict[str, Dict[str, Any]], str]]:
     """
     训练并评估多个模型，比较指标。
@@ -175,10 +181,12 @@ def compare_models(
         verbose: 是否打印比较表格。
         return_results: 是否返回结果字典。
         use_mlflow: 是否使用 MLflow 记录每个模型的参数和指标（默认 False）。
+        seed: 随机种子（默认 42），确保结果可复现。
 
     Returns:
         (results_dict, table_string) 如果 return_results=True。
     """
+    set_seed(seed)
     # 加载所有配置
     normalized: List[Tuple[str, Config]] = [
         (name, load_config(name)) for name in models

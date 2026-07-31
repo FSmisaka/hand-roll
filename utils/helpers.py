@@ -1,17 +1,45 @@
 """
-通用工具函数：环境变量加载、表格渲染。
+通用工具函数：环境变量加载、表格渲染、随机种子。
 """
 
 import os
+import random
 import warnings
 import logging
 from pathlib import Path
 from typing import Dict, Any, List
 
+import numpy as np
 from dotenv import find_dotenv, load_dotenv
 from tabulate import tabulate
 
 logger = logging.getLogger(__name__)
+
+
+def set_seed(seed: int = 42) -> None:
+    """
+    设置 Python、NumPy 和 TensorFlow 的全局随机种子，确保实验可复现。
+
+    应在模型构建和训练之前调用。
+
+    Args:
+        seed: 随机种子值，默认 42。
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+
+    try:
+        import tensorflow as tf
+
+        tf.random.set_seed(seed)
+
+        # 可选：启用 TF 确定性操作（可能影响性能）
+        # 取消注释下面这行以追求最强的确定性:
+        # tf.config.experimental.enable_op_determinism()
+    except ImportError:
+        pass
+
+    logger.info("随机种子已设置为 %d (Python + NumPy + TensorFlow)", seed)
 
 
 def load_env_with_fallback() -> None:

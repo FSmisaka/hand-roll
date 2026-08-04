@@ -204,9 +204,11 @@ def concat_group_embedding(
             return tf.keras.layers.Flatten()(group_embedding_list[0])
         return group_embedding_list[0]
     else:
-        concatenated = tf.keras.layers.Concatenate(axis=axis)(group_embedding_list)
         if flatten:
-            return tf.keras.layers.Flatten()(concatenated)
+            # 各特征 emb_dim 可能不同，先各自 Flatten 再沿最后一维拼接
+            flattened_list = [tf.keras.layers.Flatten()(emb) for emb in group_embedding_list]
+            return tf.keras.layers.Concatenate(axis=-1)(flattened_list)
+        concatenated = tf.keras.layers.Concatenate(axis=axis)(group_embedding_list)
         return concatenated
 
 

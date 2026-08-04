@@ -576,7 +576,7 @@ data/preprocess/kuairand/
 
 - [x] **Wide & Deep** — Wide & Deep Learning for Recommender Systems
 - [ ] **DeepFM** — 用 FM 替代 Wide 部分的二阶交叉
-- [ ] **DCN / DCN-V2** — 引入 Cross Network 学习有界特征交叉
+- [x] **DCN / DCN-V2** — 引入 Cross Network 学习有界特征交叉
 - [ ] **DIN** — 用户行为序列 + 注意力机制
 - [ ] **DIEN** — 兴趣演化网络
 - [ ] **MMOE** — 多任务学习的专家混合

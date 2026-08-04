@@ -156,6 +156,19 @@ def prepare_features(
 
     # 获取 embedding 维度
     emb_dim = features_config.get("emb_dim", 8)
+    emb_dim_formula = features_config.get("emb_dim_formula", None)
+    emb_dim_cap = features_config.get("emb_dim_cap", 64)
+
+    def _compute_emb_dim(vocab_size: int) -> int:
+        """按论文公式计算 embedding 维度: 6 × cardinality^(1/4)，最小 4。
+
+        对超大词表特征做维度封顶，避免百万级词表导致 embedding 表过大。
+        DCN 论文公式基于 Criteo（最大词表约数千），未考虑百万级场景。
+        """
+        if emb_dim_formula == "paper":
+            dim = int(6.0 * (vocab_size ** 0.25))
+            return max(4, min(dim, emb_dim_cap))
+        return emb_dim
 
     # 创建 FeatureColumn 列表
     feature_columns = []
@@ -193,13 +206,16 @@ def prepare_features(
                     max_len=feat_def.get("max_len", max_seq_len),
                 )
             else:
+                varlen_emb_name = feat_def.get("emb_name", feature_name)
+                varlen_vocab = feature_dict[varlen_emb_name]
+                varlen_emb_dim = feat_def.get("emb_dim")
+                if varlen_emb_dim is None:
+                    varlen_emb_dim = _compute_emb_dim(varlen_vocab)
                 fc = FeatureColumn(
                     name=feature_name,
-                    emb_name=feat_def.get("emb_name", feature_name),
-                    emb_dim=emb_dim,
-                    vocab_size=feature_dict[
-                        feat_def.get("emb_name", feature_name)
-                    ],
+                    emb_name=varlen_emb_name,
+                    emb_dim=varlen_emb_dim,
+                    vocab_size=varlen_vocab,
                     group=feat_def.get("group", []),
                     type="varlen_sparse",
                     max_len=feat_def.get("max_len", max_seq_len),
@@ -216,11 +232,15 @@ def prepare_features(
                     f"在特征词典中未找到。\n"
                     f"可用特征 ({len(available)}): {available[:20]}..."
                 )
+            vocab_size = feature_dict[emb_name]
+            fc_emb_dim = feat_def.get("emb_dim")
+            if fc_emb_dim is None:
+                fc_emb_dim = _compute_emb_dim(vocab_size)
             fc = FeatureColumn(
                 name=feature_name,
                 emb_name=emb_name,
-                emb_dim=emb_dim,
-                vocab_size=feature_dict[emb_name],
+                emb_dim=fc_emb_dim,
+                vocab_size=vocab_size,
                 group=feat_def.get("group", []),
             )
 

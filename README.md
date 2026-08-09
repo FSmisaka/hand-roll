@@ -574,19 +574,54 @@ data/preprocess/kuairand/
 
 ### 判别式推荐 (CTR 预估)
 
+#### 特征交叉
+
 - [x] **Wide & Deep** — Wide & Deep Learning for Recommender Systems
-- [ ] **DeepFM** — 用 FM 替代 Wide 部分的二阶交叉
+- [x] **DeepFM** — 用 FM 替代 Wide 部分的二阶交叉
 - [x] **DCN / DCN-V2** — 引入 Cross Network 学习有界特征交叉
+- [ ] **xDeepFM** —  
+- [ ] **AutoInt** - 
+
+#### 序列建模
+
+- [ ] **GRU4Rec** - 
+- [ ] **SASRec** - 
 - [ ] **DIN** — 用户行为序列 + 注意力机制
+- [ ] **DSIN** - 
 - [ ] **DIEN** — 兴趣演化网络
+- [ ] **SIM** - 
+
+#### 多目标优化
+
 - [ ] **MMOE** — 多任务学习的专家混合
+- [ ] **ESMM** - 
 - [ ] **PLE** — 渐进式分层提取（MMOE 改进）
+- [ ] **PEPNet** -
+
+#### 统一建模
+
+- [ ] **RankMixer** -
+- [ ] **UniMixer** - 
+- [ ] **HyFormer** -
+- [ ] **UniRank** - 
+- [ ] **OneTrans** - 
 
 ### 生成式推荐 (Next-Item / Sequential)
 
-- [ ] **SASRec** — 基于 Self-Attention 的序列推荐
-- [ ] **HSTU** — 层次化序列转导单元
+#### 端到端探索
+
 - [ ] **TIGER** — 基于 RQ-VAE 的生成式检索
+- [ ] **OneRec** -
+- [ ] **OneSearch** - 
+- [ ] **OneSug** - 
+
+#### Scaling law
+
+- [ ] **HSTU** — 层次化序列转导单元
+- [ ] **GenRank** - 
+- [ ] **MTGR** - 
+- [ ] **RankMixer** - 
+- [ ] **OneTrans** -
 
 ## 评估指标
 

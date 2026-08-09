@@ -14,11 +14,13 @@ from typing import Dict, Callable, Any
 
 from .wide_deep import build_wide_deep_model
 from .dcn import build_dcn_model
+from .deepfm import build_deepfm_model
 
 # 模型注册表: {model_name: build_function}
 MODEL_REGISTRY: Dict[str, Callable[..., Any]] = {
     "wide_deep": build_wide_deep_model,
     "dcn": build_dcn_model,
+    "deepfm": build_deepfm_model,
 }
 
 

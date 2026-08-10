@@ -93,12 +93,12 @@ def build_deepfm_model(feature_columns, model_config):
         feature_columns, input_layer_dict, prefix="embedding/"
     )
 
-    fm_feature = concat_group_embedding(group_embedding_feature_dict, "deepfm", axis=1, flatten=False)
+    fm_feature = concat_group_embedding(group_embedding_feature_dict, "deepfm", axis=1, flatten=False)  # [B, N, D]
     fm_out = FM()(fm_feature)  # [B, 1]
 
     deep_feature = concat_group_embedding(
         group_embedding_feature_dict, "deepfm", axis=1, flatten=True
-    )  # B x (N * D)
+    )  # [B, (N * D)]
 
     dnn_out = DNNs(
         units=dnn_units,
@@ -107,7 +107,8 @@ def build_deepfm_model(feature_columns, model_config):
     deep_out = tf.keras.layers.Dense(1, activation=None)(dnn_out)  # [B, 1]
 
     # FM 一阶线性项：每特征 dim-1 embedding 加权求和（复用 Wide&Deep 基础设施）
-    linear_logits = get_linear_logits(input_layer_dict, feature_columns)  # [B, 1]
+    linear_logits = get_linear_logits(input_layer_dict, feature_columns)  # [B, 1, 1]
+    linear_logits = tf.keras.layers.Flatten()(linear_logits)  # [B, 1, 1] → [B, 1]
 
     deepfm_logits = add_tensor_func(
         [linear_logits, fm_out, deep_out], name="deepfm_logits"

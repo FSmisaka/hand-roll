@@ -579,7 +579,7 @@ data/preprocess/kuairand/
 - [x] **Wide & Deep** — Wide & Deep Learning for Recommender Systems
 - [x] **DeepFM** — 用 FM 替代 Wide 部分的二阶交叉
 - [x] **DCN / DCN-V2** — 引入 Cross Network 学习有界特征交叉
-- [ ] **xDeepFM** —  
+- [x] **xDeepFM** —  
 - [ ] **AutoInt** - 
 
 #### 序列建模

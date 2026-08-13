@@ -114,7 +114,6 @@ def build_deepfm_model(feature_columns, model_config):
         [linear_logits, fm_out, deep_out], name="deepfm_logits"
     )
     output = tf.keras.layers.Activation("sigmoid")(deepfm_logits)
-    output = tf.keras.layers.Flatten()(output)  # (B, 1) → (B,)
 
     model = tf.keras.Model(inputs=list(input_layer_dict.values()), outputs=output)
 

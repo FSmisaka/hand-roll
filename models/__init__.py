@@ -16,6 +16,7 @@ from .wide_deep import build_wide_deep_model
 from .dcn import build_dcn_model
 from .deepfm import build_deepfm_model
 from .xdeepfm import build_xdeepfm_model
+from .autoint import build_autoint_model
 
 # 模型注册表: {model_name: build_function}
 MODEL_REGISTRY: Dict[str, Callable[..., Any]] = {
@@ -23,6 +24,7 @@ MODEL_REGISTRY: Dict[str, Callable[..., Any]] = {
     "dcn": build_dcn_model,
     "deepfm": build_deepfm_model,
     "xdeepfm": build_xdeepfm_model,
+    "autoint": build_autoint_model,
 }
 
 def get_model_builder(model_name: str):

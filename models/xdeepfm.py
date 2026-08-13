@@ -113,8 +113,7 @@ def build_xdeepfm_model(feature_columns, model_config):
 
     xdeepfm_concat = tf.keras.layers.Concatenate(axis=1)([linear_logits, cin_out, dnn_out])  # [B, 1 + H_concat + dnn_units[-1]]
     xdeepfm_logit = tf.keras.layers.Dense(1, activation=None)(xdeepfm_concat)  # [B, 1]
-    xdeepfm_prob = tf.keras.layers.Activation("sigmoid")(xdeepfm_logit)        # [B, 1]
-    output = tf.keras.layers.Flatten()(xdeepfm_prob)  # (B, 1) → (B,)
+    output = tf.keras.layers.Activation("sigmoid")(xdeepfm_logit)        # [B, 1]
 
     model = tf.keras.Model(inputs=list(input_layer_dict.values()), outputs=output)
 

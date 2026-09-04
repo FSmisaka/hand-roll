@@ -157,6 +157,81 @@ class PredictLayer(tf.keras.layers.Layer):
         return config
 
 
+class Dice(tf.keras.layers.Layer):
+    def __init__(self, epsilon=1e-3, **kwargs):
+        super().__init__(**kwargs)
+        self.epsilon = epsilon
+        
+    def build(self, input_shape):
+        self.alpha = self.add_weight(shape=(1,),
+                                     initializer='zeros',
+                                     dtype=tf.float32,
+                                     name='alpha')
+        
+    def call(self, inputs, training=None):
+        inputs_normed = tf.nn.batch_normalization(inputs, 
+                                               tf.keras.backend.mean(inputs, axis=0),
+                                               tf.keras.backend.var(inputs, axis=0),
+                                               0, 1, self.epsilon)
+        x_p = tf.sigmoid(inputs_normed)
+        return self.alpha * (1.0 - x_p) * inputs + x_p * inputs
+    
+
+def get_activation(activation):
+    if activation is None:
+        return tf.keras.layers.Lambda(lambda x: x)
+    if isinstance(activation, str):
+        if activation.lower() == 'relu':
+            return tf.keras.layers.ReLU()
+        elif activation.lower() == 'prelu':
+            return tf.keras.layers.PReLU()
+        elif activation.lower() == 'dice':
+            return Dice()
+        else:
+            return tf.keras.layers.Activation(activation)
+    return activation
+
+
+class FeedForwardLayer(tf.keras.layers.Layer):
+    def __init__(
+        self,
+        hidden_units: List[int],
+        activation: Optional[Union[str, Callable]] = "relu",
+        l2_reg: float = 0.,
+        dropout_rate: float = 0.,
+        use_bn: bool = False,
+        **kwargs
+    ):
+
+        self.dense_layers = [tf.keras.layers.Dense(i, kernel_regularizer=tf.keras.regularizers.l2(l2_reg)) for i in hidden_units]
+
+        self.activations = [get_activation(activation) for _ in hidden_units]
+
+        self.dropout_layers = [tf.keras.layers.Dropout(dropout_rate) for _ in hidden_units]
+        if use_bn:
+            self.bn_layers = [tf.keras.layers.BatchNormalization() for _ in hidden_units]
+
+        self.use_bn = use_bn
+        super().__init__(**kwargs)
+
+    def call(self, inputs, training=None, **kwargs):
+        output = inputs
+
+        for i in range(len(self.dense_layers)):
+            fc = self.dense_layers[i](output)
+
+            if self.use_bn:
+                fc = self.bn_layers[i](fc, training=training)
+
+            fc = self.activations[i](fc, training=training)
+
+            fc = self.dropout_layers[i](fc, training=training)
+
+            output = fc
+
+        return output
+
+
 class SequenceMeanPoolingLayer(tf.keras.layers.Layer):
     """序列平均池化层。
 

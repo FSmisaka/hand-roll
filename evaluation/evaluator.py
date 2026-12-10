@@ -8,7 +8,7 @@ import logging
 from typing import Dict, Any, List, Tuple, Union
 
 import numpy as np
-import tensorflow as tf
+from torch import nn
 
 from core.feature_column import FeatureColumn
 from .metrics import group_auc, auc
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def evaluate_model(
-    models: Union[Tuple[tf.keras.Model, tf.keras.Model, tf.keras.Model], Any],
+    models: Union[Tuple[nn.Module, nn.Module, nn.Module], Any],
     processed_data: Dict[str, Any],
     evaluation_config: Dict[str, Any],
     feature_columns: List[FeatureColumn],
@@ -49,7 +49,7 @@ def evaluate_model(
 
 
 def evaluate_ranking_model(
-    models: Tuple[tf.keras.Model, None, None],
+    models: Tuple[nn.Module, None, None],
     processed_data: Dict[str, Any],
     evaluation_config: Dict[str, Any],
     feature_columns: List[FeatureColumn],

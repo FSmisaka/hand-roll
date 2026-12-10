@@ -142,7 +142,7 @@ CONFIG: Dict[str, Any] = {
         ],
     },
     "training": {
-        "model_name": "wide_deep",
+        "model_name": "din",
         "model_params": {
             "dnn_units": [
                 128,

@@ -15,7 +15,7 @@ hand-roll/
 │       └── wide_deep.py
 ├── core/                           # 模型无关的基础设施
 │   ├── feature_column.py           # 特征列定义 (FeatureColumn)
-│   ├── layers.py                   # 共享 Keras 层 (DNNs, PredictLayer, ...)
+│   ├── layers.py                   # 共享 PyTorch 层 (DNNs, PredictLayer, ...)
 │   └── model_utils.py              # 模型构建工具 (build_input_layer, embedding, ...)
 ├── models/                         # 模型实现（可插拔）
 │   ├── __init__.py                 # MODEL_REGISTRY 注册表
@@ -110,17 +110,14 @@ pip install -r requirements.txt
 
 #### Apple Silicon (M 系列芯片) 用户
 
-PyPI 上较新版本的 TensorFlow（2.19+）macOS wheel 可能不含 Metal GPU 支持，导致训练掉到 CPU 上，速度慢 50-100 倍。推荐使用 Python 3.11 + `tensorflow-macos` + `tensorflow-metal`：
+可以用 Python 3.11 环境安装依赖。训练器会根据 PyTorch 的设备检测结果选择 CUDA、MPS 或 CPU。
 
 ```bash
 conda create -n hand-gpu python=3.11 -y
 conda activate hand-gpu
-pip install tensorflow-macos==2.16.2 tensorflow-metal==1.2.0
 pip install -r requirements.txt
 pip install mlflow
 ```
-
-> 此方案已验证 Apple M4 Pro Metal GPU 正常工作。Python 3.13 用户暂时无法使用 Metal GPU（PyPI 上 TF 2.20/2.21 均为 CPU-only 构建）。
 
 ### 2. 准备数据
 
@@ -320,53 +317,11 @@ CONFIG = {
 `models/deepfm.py`:
 
 ```python
-import tensorflow as tf
-from core.model_utils import (
-    build_input_layer,
-    build_group_feature_embedding_table_dict,
-    concat_group_embedding,
-    add_tensor_func,
-    get_linear_logits,
-)
-from core.layers import DNNs
-
 def build_deepfm_model(feature_columns, model_config):
-    """构建 DeepFM 模型。"""
-    dnn_units = model_config.get("dnn_units", [64, 32])
-    dnn_dropout_rate = model_config.get("dnn_dropout_rate", 0.1)
-
-    input_layer_dict = build_input_layer(feature_columns)
-    group_embedding_feature_dict = build_group_feature_embedding_table_dict(
-        feature_columns, input_layer_dict, prefix="embedding/"
-    )
-
-    # Deep 部分: DNN
-    deep_features = {}
-    for group_name in group_embedding_feature_dict:
-        deep_features[group_name] = concat_group_embedding(
-            group_embedding_feature_dict, group_name, axis=1, flatten=True
-        )
-
-    deep_logits = []
-    for group_feature in deep_features.values():
-        deep_out = DNNs(units=dnn_units, activation="relu",
-                        dropout_rate=dnn_dropout_rate)(group_feature)
-        deep_logits.append(tf.keras.layers.Dense(1)(deep_out))
-
-    # FM 部分: 二阶特征交叉
-    # ... FM 实现 ...
-
-    # Wide 部分: 线性
-    linear_logit = get_linear_logits(input_layer_dict, feature_columns)
-
-    # 融合输出
-    logits = add_tensor_func(deep_logits + [fm_logit, linear_logit])
-    output = tf.keras.layers.Dense(1, activation="sigmoid")(logits)
-    output = tf.keras.layers.Flatten()(output)
-
-    model = tf.keras.Model(inputs=list(input_layer_dict.values()), outputs=output)
-    return model, None, None
+    return DeepFM(feature_columns, model_config), None, None
 ```
+
+`DeepFM` 继承 `RankingModel`，在 `__init__` 注册嵌入、FM、DNN 和线性分支，在 `score` 中合并分支并返回点击概率。
 
 ### Step 3: 注册模型
 

@@ -5,9 +5,9 @@ FeatureColumn 是框架中特征的统一描述单元，定义了特征的类型
 所属组等元信息。所有模型通过 FeatureColumn 列表来理解特征结构。
 """
 
-from typing import Union, List
+from typing import Callable, List, Union
 from dataclasses import dataclass, field
-from keras.initializers import Initializer
+from torch import Tensor
 
 
 @dataclass
@@ -46,7 +46,7 @@ class FeatureColumn:
     max_len: int = 1
     combiner: str = "mean"
     l2_reg: float = 0.0
-    initializer: Union[str, Initializer] = "uniform"
+    initializer: Union[str, Callable[[Tensor], Tensor]] = "uniform"
     dtype: str = "int32"
     att_key_name: str = None
 

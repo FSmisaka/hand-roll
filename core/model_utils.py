@@ -1,382 +1,197 @@
-"""
-模型构建工具函数
+from itertools import combinations
 
-提供所有模型共用的底层工具：输入层构建、embedding 表构建、
-特征分组、特征拼接、线性/交叉 logits 计算等。
-"""
+import numpy as np
+import torch
+from torch import nn
 
-from collections import OrderedDict
-
-import tensorflow as tf
-from keras.layers import Input, Embedding
-
-from .layers import SequenceMeanPoolingLayer, BiasOnly
+from .layers import BiasOnly, Dense, SequenceMeanPoolingLayer
 
 
-# ─── 输入层 ───────────────────────────────────────────────────────
+def _initialize(weight, initializer):
+    if callable(initializer):
+        with torch.no_grad():
+            weight.copy_(initializer(weight))
+        return
+    {
+        "uniform": lambda: nn.init.uniform_(weight, -0.05, 0.05),
+        "random_uniform": lambda: nn.init.uniform_(weight, -0.05, 0.05),
+        "normal": lambda: nn.init.normal_(weight, std=0.05),
+        "random_normal": lambda: nn.init.normal_(weight, std=0.05),
+        "zeros": lambda: nn.init.zeros_(weight),
+        "ones": lambda: nn.init.ones_(weight),
+        "glorot_uniform": lambda: nn.init.xavier_uniform_(weight),
+        "glorot_normal": lambda: nn.init.xavier_normal_(weight),
+    }[initializer.lower()]()
 
 
-def build_input_layer(feature_columns, prefix=""):
-    """为每个特征列构建 Keras Input 层。
+class Embedding(nn.Embedding):
+    def __init__(self, vocab_size, dimension, initializer, l2_reg, trainable=True):
+        super().__init__(vocab_size, dimension, _weight=torch.empty(vocab_size, dimension))
+        _initialize(self.weight, initializer)
+        self.weight.requires_grad_(trainable)
+        self.l2_reg = l2_reg if trainable else 0.0
 
-    Args:
-        feature_columns: FeatureColumn 列表。
-        prefix: 输入层名称前缀（用于区分不同模型的输入）。
-
-    Returns:
-        OrderedDict: {特征名: Input 层}
-    """
-    input_layer_dict = OrderedDict()
-    for fc in feature_columns:
-        if fc.type == "dense":
-            if fc.max_len > 1:
-                input_layer_dict[fc.name] = Input(
-                    shape=(fc.max_len, fc.dimension),
-                    name=prefix + fc.name,
-                    dtype=fc.dtype,
-                )
-            else:
-                input_layer_dict[fc.name] = Input(
-                    shape=(fc.dimension,), name=prefix + fc.name, dtype=fc.dtype
-                )
-        else:
-            input_layer_dict[fc.name] = Input(
-                shape=(fc.max_len,), name=prefix + fc.name, dtype=fc.dtype
-            )
-    return input_layer_dict
-
-
-# ─── Embedding 表 ─────────────────────────────────────────────────
-
-
-def build_embedding_table_dict(feature_columns, prefix=""):
-    """为所有稀疏/变长稀疏特征构建 Embedding 表。
-
-    Args:
-        feature_columns: FeatureColumn 列表。
-        prefix: 嵌入表名称前缀。
-
-    Returns:
-        OrderedDict: {emb_name: Embedding 层}
-    """
-    embedding_table_dict = OrderedDict()
-    for fc in feature_columns:
-        if fc.type in ["sparse", "varlen_sparse"]:
-            mask_zero = True if fc.type == "varlen_sparse" else False
-            if isinstance(fc.emb_name, str) and fc.emb_name not in embedding_table_dict:
-                embedding_table_dict[fc.emb_name] = Embedding(
-                    input_dim=fc.vocab_size,
-                    output_dim=fc.emb_dim if "linear" not in prefix else 1,
-                    name=(prefix + fc.emb_name).replace("/", "_"),
-                    embeddings_initializer=fc.initializer,
-                    embeddings_regularizer=tf.keras.regularizers.l2(fc.l2_reg),
-                    trainable=fc.trainable,
-                    mask_zero=mask_zero,
-                )
-            elif isinstance(fc.emb_name, list):
-                for emb_name in fc.emb_name:
-                    if emb_name not in embedding_table_dict:
-                        embedding_table_dict[emb_name] = Embedding(
-                            input_dim=fc.vocab_size,
-                            output_dim=fc.emb_dim if "linear" not in prefix else 1,
-                            name=(prefix + emb_name).replace("/", "_"),
-                            embeddings_initializer=fc.initializer,
-                            embeddings_regularizer=tf.keras.regularizers.l2(fc.l2_reg),
-                            trainable=fc.trainable,
-                            mask_zero=mask_zero,
-                        )
-    return embedding_table_dict
-
-
-# ─── 特征分组 ─────────────────────────────────────────────────────
+    def regularization_loss(self):
+        return self.l2_reg * self.weight.square().sum()
 
 
 def parse_group_feature_columns(feature_columns):
-    """按 group 标签分类特征列。
-
-    Args:
-        feature_columns: FeatureColumn 列表。
-
-    Returns:
-        dict: {group_name: [FeatureColumn, ...]}
-    """
-    group_feature_columns = {}
+    groups = {}
     for fc in feature_columns:
         for group in fc.group:
-            if group == "linear":
-                continue
-            if group not in group_feature_columns:
-                group_feature_columns[group] = []
-            group_feature_columns[group].append(fc)
-    return group_feature_columns
+            if group != "linear" and fc.emb_name is not None:
+                groups.setdefault(group, []).append(fc)
+    return groups
 
 
-def build_group_feature_embedding_table_dict(
-    feature_columns, input_layer_dict, prefix="", return_embedding_table=False
-):
-    """按特征组构建 embedding 并完成 lookup。
-
-    这是连接「特征定义」和「实际张量」的核心函数：
-    1. 解析特征列 → 按 group 分组
-    2. 构建 Embedding 表
-    3. 对每个特征做 embedding lookup
-    4. 对变长特征做 mean pooling
-
-    Args:
-        feature_columns: FeatureColumn 列表。
-        input_layer_dict: build_input_layer 的输出。
-        prefix: 嵌入表名称前缀。
-        return_embedding_table: 是否同时返回 embedding 表字典。
-
-    Returns:
-        dict: {group_name: [embedding_tensor, ...]} 或
-              (group_dict, embedding_table_dict)
-    """
-    group_feature_columns = parse_group_feature_columns(feature_columns)
-    embedding_table_dict = build_embedding_table_dict(feature_columns, prefix=prefix)
-    group_embedding_feature_dict = OrderedDict()
-
-    for group_name, group_fc_list in group_feature_columns.items():
-        for fc in group_fc_list:
-            if fc.emb_name is None:
-                continue
-
-            if isinstance(fc.emb_name, str):
-                embedding_table = embedding_table_dict[fc.emb_name]
-            elif isinstance(fc.emb_name, list):
-                embedding_table = embedding_table_dict[
-                    group_name + "_" + fc.name
-                ]
-            else:
-                continue
-
-            if fc.type == "sparse":
-                if group_name not in group_embedding_feature_dict:
-                    group_embedding_feature_dict[group_name] = []
-                group_embedding_feature_dict[group_name].append(
-                    embedding_table(input_layer_dict[fc.name])
-                )
-
-            elif fc.type == "varlen_sparse":
-                embed_list = embedding_table(input_layer_dict[fc.name])
-
-                if fc.combiner is None:
-                    if group_name not in group_embedding_feature_dict:
-                        group_embedding_feature_dict[group_name] = {}
-                    group_embedding_feature_dict[group_name][fc.name] = embed_list
-                    continue
-
-                if ("mean" in fc.combiner) and ("_sequence" not in group_name):
-                    if group_name not in group_embedding_feature_dict:
-                        group_embedding_feature_dict[group_name] = []
-                    pooling_emb = SequenceMeanPoolingLayer(keep_shape=True)(embed_list)
-                    group_embedding_feature_dict[group_name].append(pooling_emb)
-
-    if return_embedding_table:
-        return group_embedding_feature_dict, embedding_table_dict
-    return group_embedding_feature_dict
-
-
-# ─── 特征拼接 ─────────────────────────────────────────────────────
-
-
-def concat_group_embedding(
-    group_embedding_feature_dict, group_name, axis=-1, flatten=True
-):
-    """拼接一个组内的所有 embedding 张量。
-
-    Args:
-        group_embedding_feature_dict: build_group_feature_embedding_table_dict 的输出。
-        group_name: 要拼接的组名。
-        axis: 拼接轴。
-        flatten: 是否在拼接后压平。
-
-    Returns:
-        tf.Tensor: 拼接后的张量。
-    """
-    group_embedding = group_embedding_feature_dict[group_name]
-    if isinstance(group_embedding, dict):
-        group_embedding_list = list(group_embedding.values())
-    else:
-        group_embedding_list = group_embedding
-    if len(group_embedding_list) == 1:
-        if flatten:
-            return tf.keras.layers.Flatten()(group_embedding_list[0])
-        return group_embedding_list[0]
-    else:
-        if flatten:
-            # 各特征 emb_dim 可能不同，先各自 Flatten 再沿最后一维拼接
-            flattened_list = [tf.keras.layers.Flatten()(emb) for emb in group_embedding_list]
-            return tf.keras.layers.Concatenate(axis=-1)(flattened_list)
-        concatenated = tf.keras.layers.Concatenate(axis=axis)(group_embedding_list)
-        return concatenated
-
-
-def concat_func(x_list, axis=-1, flatten=False):
-    """通用张量拼接辅助函数。"""
-    if len(x_list) == 1:
-        return x_list[0] if not flatten else tf.keras.layers.Flatten()(x_list[0])
-    else:
-        concat_output = tf.keras.layers.Concatenate(axis=axis)(x_list)
-        if flatten:
-            concat_output = tf.keras.layers.Flatten()(concat_output)
-    return concat_output
-
-
-# ─── 张量运算 ─────────────────────────────────────────────────────
-
-
-def add_tensor_func(tensor_list, name=None):
-    """安全地将多个张量相加（使用 Keras Add 层以保持计算图）。"""
-    if len(tensor_list) == 1:
-        return (
-            tensor_list[0]
-            if name is None
-            else tf.keras.layers.Identity(name=name)(tensor_list[0])
-        )
-    else:
-        return tf.keras.layers.Add(name=name)(tensor_list)
-
-
-# ─── Wide 部分: 线性 logits ──────────────────────────────────────
-
-
-def get_linear_logits(
-    input_layer_dict, feature_columns, use_bias=False, name="linear_logits"
-):
-    """计算 Wide 部分的线性 logits。
-
-    对所有标记为 'linear' 组的特征，用 1 维 embedding 做 look-up，
-    然后求和得到标量 logit。
-
-    Args:
-        input_layer_dict: build_input_layer 的输出。
-        feature_columns: FeatureColumn 列表。
-        use_bias: 是否加全局偏置。
-        name: 输出层名称。
-
-    Returns:
-        tf.Tensor: shape (batch_size, 1)
-    """
-    linear_fc = [
-        fc
+def parse_din_feature_columns(feature_columns):
+    return [
+        (fc.att_key_name, fc.name)
         for fc in feature_columns
-        if "linear" in fc.group and fc.type in ["sparse", "varlen_sparse"]
-    ]
-    linear_emb_table_dict = build_embedding_table_dict(linear_fc, prefix="linear/")
-    linear_emb_list = []
-
-    for fc in linear_fc:
-        if fc.type == "sparse":
-            linear_emb_list.append(
-                linear_emb_table_dict[fc.emb_name](input_layer_dict[fc.name])
-            )
-        elif fc.type == "varlen_sparse":
-            embed_list = linear_emb_table_dict[fc.emb_name](
-                input_layer_dict[fc.name]
-            )
-            if fc.combiner == "mean":
-                pooling_emb = SequenceMeanPoolingLayer()(embed_list)
-            linear_emb_list.append(pooling_emb)
-
-    linear_dense_fc = [
-        fc for fc in feature_columns if "linear" in fc.group and fc.type == "dense"
-    ]
-    if len(linear_dense_fc) > 0:
-        linear_dense_list = [input_layer_dict[fc.name] for fc in linear_dense_fc]
-        linear_dense_feat = tf.keras.layers.Concatenate(axis=1)(linear_dense_list)
-        linear_dense_feat = tf.keras.layers.Dense(
-            linear_dense_feat.get_shape().as_list()[-1],
-            activation=None,
-            name="linear_dense",
-        )(linear_dense_feat)
-        linear_emb_list.append(linear_dense_feat)
-
-    if len(linear_emb_list) == 0:
-        linear_logits = tf.keras.layers.Lambda(
-            lambda x: tf.zeros([tf.shape(x)[0], 1]),
-            name="linear_zeros",
-        )(list(input_layer_dict.values())[0])
-    else:
-        linear_emb_feat = tf.keras.layers.Concatenate(axis=1)(linear_emb_list)
-        linear_logits = tf.keras.layers.Lambda(
-            lambda x: tf.reduce_sum(x, axis=1, keepdims=True), name="linear_reduce_sum"
-        )(linear_emb_feat)
-
-    if use_bias:
-        linear_logits = BiasOnly(1)(linear_logits)
-    linear_logits = tf.keras.layers.Identity(name=name)(linear_logits)
-    return linear_logits
-
-
-# ─── Wide 部分: 交叉 logits ──────────────────────────────────────
-
-
-def get_cross_logits(
-    input_layer_dict, feature_columns, use_bias=False, name="cross_logits"
-):
-    """计算二阶特征交叉 logits。
-
-    对所有标记为 'cross' 组的稀疏特征，两两组合成笛卡尔积索引，
-    用独立的标量 Embedding 学习每个交叉对的权重。
-
-    Args:
-        input_layer_dict: build_input_layer 的输出。
-        feature_columns: FeatureColumn 列表。
-        use_bias: 是否加全局偏置。
-        name: 输出层名称。
-
-    Returns:
-        tf.Tensor: shape (batch_size, 1)
-    """
-    cross_fc = [
-        fc for fc in feature_columns if "cross" in fc.group and fc.type == "sparse"
+        if fc.type == "varlen_sparse" and fc.combiner and "din" in fc.combiner.split(",")
     ]
 
-    if len(cross_fc) < 2:
-        return tf.keras.layers.Lambda(
-            lambda x: tf.zeros([tf.shape(x)[0], 1]),
-            name=name,
-        )(list(input_layer_dict.values())[0])
 
-    cross_weights = []
-    for i in range(len(cross_fc)):
-        for j in range(i + 1, len(cross_fc)):
-            fc_i, fc_j = cross_fc[i], cross_fc[j]
-            feat_i = input_layer_dict[fc_i.name]
-            feat_j = input_layer_dict[fc_j.name]
-            cross_vocab_size = fc_i.vocab_size * fc_j.vocab_size
+class FeatureEmbeddings(nn.Module):
+    def __init__(self, feature_columns, linear=False):
+        super().__init__()
+        self.names = {}
+        self.tables = nn.ModuleList()
+        for fc in feature_columns:
+            if fc.type in ("sparse", "varlen_sparse"):
+                names = [fc.emb_name] if isinstance(fc.emb_name, str) else fc.emb_name
+                for name in names:
+                    if name not in self.names:
+                        self.names[name] = len(self.tables)
+                        self.tables.append(Embedding(
+                            fc.vocab_size, 1 if linear else fc.emb_dim,
+                            fc.initializer, fc.l2_reg, fc.trainable,
+                        ))
+        self.pool = SequenceMeanPoolingLayer(keep_shape=True)
 
-            cross_emb = Embedding(
-                input_dim=cross_vocab_size,
-                output_dim=1,
-                name=f"cross_{fc_i.name}_{fc_j.name}",
-                embeddings_initializer="zeros",
-                embeddings_regularizer=tf.keras.regularizers.l2(
-                    max(fc_i.l2_reg, fc_j.l2_reg)
-                ),
-                trainable=True,
-            )
+    def table(self, fc, group=None):
+        name = fc.emb_name if isinstance(fc.emb_name, str) else f"{group}_{fc.name}"
+        return self.tables[self.names[name]]
 
-            combined_index = feat_i * fc_j.vocab_size + feat_j
-            cross_weight = cross_emb(combined_index)
-            cross_weight = tf.keras.layers.Lambda(
-                lambda x: tf.squeeze(x, axis=-1)
-            )(cross_weight)
-            cross_weights.append(cross_weight)
+    def forward(self, fc, inputs, group=None):
+        return self.table(fc, group)(inputs[fc.name])
 
-    if len(cross_weights) == 0:
-        return tf.keras.layers.Lambda(
-            lambda x: tf.zeros([tf.shape(x)[0], 1]),
-            name=name,
-        )(list(input_layer_dict.values())[0])
+    def group_columns(self, columns, group):
+        return [
+            fc for fc in columns
+            if fc.type == "sparse" or fc.combiner is None
+            or ("mean" in fc.combiner and "_sequence" not in group)
+        ]
 
-    if len(cross_weights) == 1:
-        cross_logits = cross_weights[0]
-    else:
-        cross_logits = tf.keras.layers.Add()(cross_weights)
+    def group_dim(self, columns, group):
+        return sum(
+            (fc.max_len if fc.type == "sparse" or fc.combiner is None else 1)
+            * self.table(fc, group).embedding_dim
+            for fc in columns
+        )
 
-    if use_bias:
-        cross_logits = BiasOnly(1)(cross_logits)
-    cross_logits = tf.keras.layers.Identity(name=name)(cross_logits)
-    return cross_logits
+    def group(self, inputs, columns, group, flatten=True):
+        values = []
+        for fc in columns:
+            value = self(fc, inputs, group)
+            if fc.type == "varlen_sparse" and fc.combiner is not None:
+                value = self.pool(value, inputs[fc.name].ne(0))
+            values.append(value.flatten(1) if flatten else value)
+        return torch.cat(values, dim=-1 if flatten else 1)
+
+
+class LinearLogits(nn.Module):
+    def __init__(self, feature_columns, use_bias=False):
+        super().__init__()
+        columns = [fc for fc in feature_columns if "linear" in fc.group]
+        self.sparse = [fc for fc in columns if fc.type == "sparse"]
+        self.sequences = [fc for fc in columns if fc.type == "varlen_sparse"]
+        self.dense = [fc for fc in columns if fc.type == "dense"]
+        self.embeddings = FeatureEmbeddings(self.sparse + self.sequences, linear=True)
+        dense_dim = sum(fc.dimension * fc.max_len for fc in self.dense)
+        self.projection = Dense(dense_dim, dense_dim) if dense_dim else nn.Identity()
+        self.bias = BiasOnly(1) if use_bias else nn.Identity()
+
+    def forward(self, inputs):
+        logits = [self.embeddings(fc, inputs, "linear").sum(dim=1) for fc in self.sparse]
+        logits.extend(
+            self.embeddings.pool(self.embeddings(fc, inputs, "linear"), inputs[fc.name].ne(0)).flatten(1)
+            for fc in self.sequences
+        )
+        if self.dense:
+            dense = torch.cat([inputs[fc.name].flatten(1) for fc in self.dense], dim=1)
+            logits.append(self.projection(dense).sum(dim=1, keepdim=True))
+        return self.bias(sum(logits, zero_logits(inputs)))
+
+
+class CrossLogits(nn.Module):
+    def __init__(self, feature_columns, use_bias=False):
+        super().__init__()
+        columns = [fc for fc in feature_columns if "cross" in fc.group and fc.type == "sparse"]
+        self.pairs = list(combinations(columns, 2))
+        self.tables = nn.ModuleList(
+            Embedding(left.vocab_size * right.vocab_size, 1, "zeros", max(left.l2_reg, right.l2_reg))
+            for left, right in self.pairs
+        )
+        self.bias = BiasOnly(1) if use_bias and self.pairs else nn.Identity()
+
+    def forward(self, inputs):
+        logits = (
+            table(inputs[left.name] * right.vocab_size + inputs[right.name]).squeeze(-1)
+            for (left, right), table in zip(self.pairs, self.tables)
+        )
+        return self.bias(sum(logits, zero_logits(inputs)))
+
+
+def zero_logits(inputs):
+    first = next(iter(inputs.values()))
+    return first.new_zeros((len(first), 1), dtype=torch.float32)
+
+
+@torch.no_grad()
+def predict(model, features, batch_size=32):
+    training = model.training
+    model.eval()
+    size = len(next(iter(features.values())))
+    batches = [
+        model({name: values[start:start + batch_size] for name, values in features.items()})
+        for start in range(0, size, batch_size)
+    ]
+    model.train(training)
+    if isinstance(batches[0], (list, tuple)):
+        return [torch.cat(outputs).cpu().numpy() for outputs in zip(*batches)]
+    return torch.cat(batches).cpu().numpy()
+
+
+class RankingModel(nn.Module):
+    def __init__(self, feature_columns):
+        super().__init__()
+        self.feature_columns = feature_columns
+        self.register_buffer("_input_anchor", torch.empty(0), persistent=False)
+
+    def forward(self, inputs):
+        if not isinstance(inputs, dict):
+            inputs = dict(zip((fc.name for fc in self.feature_columns), inputs))
+        tensors = {}
+        for fc in self.feature_columns:
+            values = inputs[fc.name]
+            if isinstance(values, np.ndarray) and values.dtype == object:
+                values = np.stack(values)
+            shape = (-1, fc.max_len)
+            dtype = torch.long
+            if fc.type == "dense":
+                shape = (-1, fc.max_len, fc.dimension) if fc.max_len > 1 else (-1, fc.dimension)
+                dtype = self._input_anchor.dtype
+            tensors[fc.name] = torch.as_tensor(
+                values, device=self._input_anchor.device, dtype=dtype
+            ).reshape(shape)
+        return self.score(tensors)
+
+    def predict(self, features, batch_size=32, verbose=0):
+        return predict(self, features, batch_size)
+
+    def regularization_loss(self):
+        return sum(
+            (module.regularization_loss() for module in self.modules() if getattr(module, "l2_reg", 0)),
+            self._input_anchor.new_zeros(()),
+        )

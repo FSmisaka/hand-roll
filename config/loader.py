@@ -70,6 +70,6 @@ def _list_available_models() -> list:
 
     models = []
     for f in config_dir.glob("*.py"):
-        if f.name != "__init__.py":
+        if not f.name.startswith("_"):
             models.append(f.stem)
     return sorted(models)

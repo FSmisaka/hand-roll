@@ -18,6 +18,14 @@ from .deepfm import build_deepfm_model
 from .xdeepfm import build_xdeepfm_model
 from .autoint import build_autoint_model
 from .din import build_din_model
+from .dien import build_dien_model
+from .sim import build_sim_model
+from .sasrec import build_sasrec_model
+from .caser import build_caser_model
+from .gru4rec import build_gru4rec_model
+from .mmoe import build_mmoe_model
+from .ple import build_ple_model
+from .esmm import build_esmm_model
 
 # 模型注册表: {model_name: build_function}
 MODEL_REGISTRY: Dict[str, Callable[..., Any]] = {
@@ -27,6 +35,14 @@ MODEL_REGISTRY: Dict[str, Callable[..., Any]] = {
     "xdeepfm": build_xdeepfm_model,
     "autoint": build_autoint_model,
     "din": build_din_model,
+    "dien": build_dien_model,
+    "sim": build_sim_model,
+    "sasrec": build_sasrec_model,
+    "caser": build_caser_model,
+    "gru4rec": build_gru4rec_model,
+    "mmoe": build_mmoe_model,
+    "ple": build_ple_model,
+    "esmm": build_esmm_model,
 }
 
 def get_model_builder(model_name: str):

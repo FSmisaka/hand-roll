@@ -170,6 +170,9 @@ class RankingModel(nn.Module):
         self.register_buffer("_input_anchor", torch.empty(0), persistent=False)
 
     def forward(self, inputs):
+        return self.score(self.prepare_inputs(inputs))
+
+    def prepare_inputs(self, inputs):
         if not isinstance(inputs, dict):
             inputs = dict(zip((fc.name for fc in self.feature_columns), inputs))
         tensors = {}
@@ -181,11 +184,14 @@ class RankingModel(nn.Module):
             dtype = torch.long
             if fc.type == "dense":
                 shape = (-1, fc.max_len, fc.dimension) if fc.max_len > 1 else (-1, fc.dimension)
-                dtype = self._input_anchor.dtype
+                dtype = torch.long if fc.dtype == "int64" else self._input_anchor.dtype
             tensors[fc.name] = torch.as_tensor(
                 values, device=self._input_anchor.device, dtype=dtype
             ).reshape(shape)
-        return self.score(tensors)
+        return tensors
+
+    def training_outputs(self, inputs, labels):
+        return self(inputs), self._input_anchor.new_zeros(())
 
     def predict(self, features, batch_size=32, verbose=0):
         return predict(self, features, batch_size)

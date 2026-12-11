@@ -12,6 +12,7 @@ from torch import nn
 
 from core.feature_column import FeatureColumn
 from .metrics import group_auc, auc
+from .retrieval import evaluate_retrieval_model
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def evaluate_model(
 
     根据 evaluation_config.model_type 分派:
     - 'ranking': 排序模型评估 (AUC, gAUC)
-    - 未来可扩展: 'retrieval', 'rerank' 等
+    - 'retrieval': 召回模型评估 (Recall, NDCG)
 
     Args:
         models: (main_model, user_model, item_model) 元组。
@@ -44,8 +45,9 @@ def evaluate_model(
         return evaluate_ranking_model(
             models, processed_data, evaluation_config, feature_columns
         )
-    else:
-        raise ValueError(f"不支持的模型类型: {model_type}")
+    if model_type == "retrieval":
+        return evaluate_retrieval_model(models, processed_data, evaluation_config)
+    raise ValueError(f"不支持的模型类型: {model_type}")
 
 
 def evaluate_ranking_model(

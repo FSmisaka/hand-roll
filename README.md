@@ -91,10 +91,12 @@ experiment.py
 
 | 视图 | 说明 | 适用模型 |
 |------|------|---------|
-| **flat** (默认) | 扁平特征字典，每行一个样本 | Wide&Deep, DeepFM, DCN, MMOE |
-| **sequential** (计划) | 序列特征 + target item | HSTU, TIGER, SASRec, DIN |
+| **flat** (默认) | 扁平特征字典，每行一个曝光样本 | Wide & Deep、DeepFM、DCN、MMoE、PLE、ESMM |
+| **sequential** | 按时间截取当前目标之前的点击历史 | DIEN、SIM、SASRec、Caser、GRU4Rec |
 
 `config/models/xxx.py` 中的 `data.view` 字段控制使用哪种视图。
+
+序列视图直接读取 KuaiRand 的早期及后期标准日志，按用户和时间查找历史。点击排序保留曝光及其点击标签，下一物品召回则取有历史的点击样本。物品词表由早期日志与训练日期的物品构成，召回评估只纳入词表中的目标物品。
 
 ## 快速开始
 
@@ -195,7 +197,20 @@ python run.py --model wide_deep --variant 1K --epochs 5 --batch-size 512
 python run.py --model wide_deep --quiet
 ```
 
-首次使用某个变体时会自动预处理数据（1K 约数分钟，27K 约 30-60 分钟），处理后的数据缓存在 `data/processed_data/KuaiRand-{variant}/` 中。**不同变体的缓存彼此独立，后续运行直接加载。**
+扁平视图首次使用某个变体时会自动预处理数据（1K 约数分钟，27K 约 30-60 分钟），处理后的数据缓存在 `data/processed_data/KuaiRand-{variant}/` 中。**不同变体的缓存彼此独立，后续运行直接加载。**
+
+```bash
+python run.py --compare dien sim mmoe ple esmm --no-mlflow
+python run.py --compare sasrec caser gru4rec --no-mlflow
+```
+
+DIEN 使用 GRU 提取兴趣，并通过下一行为辅助损失和目标感知的 AUGRU 更新兴趣。SIM 默认按 KuaiRand 的主标签做硬检索，使用最近 20 次点击之外的最多 500 个行为，选取最多 50 个同标签行为，在精确检索阶段融合时间间隔与多头注意力。将 `config/models/sim.py` 的 `search` 改为 `"soft"` 可使用精确内积 Top-K 和联合 CTR 损失。
+
+SASRec 使用带因果掩码的自注意力和逐位置下一物品监督。Caser、GRU4Rec 按各自的序列表示与候选物品做点积打分。三者默认以目标物品和 100 个同词表随机负例的候选集计算 Recall@5/10 与 NDCG@5/10。
+
+MMoE 和 PLE 同时预测点击、长观看和点赞。ESMM 同时预测点击及点击后点赞事件，后一项标签由 `is_click * is_like` 生成，模型输出为 `P(click) * P(like | click)`。排序模型使用 AUC 和 gAUC，多目标模型按任务分别报告指标及宏平均。
+
+参考实现与论文：[fun-rec](https://github.com/datawhalechina/fun-rec/tree/5f7bd84d4403b5f92b6bedbd31e3984ef00a4572/src/funrec/models)、[Reasoning4GenRec-Reproduction](https://github.com/FSmisaka/Reasoning4GenRec-Reproduction/tree/3840bc33137c33b03d43e7fd1f09fc5a75270972/src/models)、Pi 等（CIKM 2020）《Search-based User Interest Modeling with Lifelong Sequential Behavior Data for Click-Through Rate Prediction》。
 
 ```bash
 # 快速验证：先用 1K 调试，再切 27K 正式训练

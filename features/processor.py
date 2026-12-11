@@ -6,6 +6,7 @@
 
 import logging
 from typing import Dict, Any, List, Tuple, Optional
+from functools import reduce
 
 import numpy as np
 from tqdm import tqdm
@@ -13,6 +14,7 @@ from tqdm import tqdm
 from core.feature_column import FeatureColumn
 from config.settings import DATASET_CONFIG, build_dataset_config
 from data.data_utils import read_pkl_data
+from data.preprocess.kuairand.sequential import HistoryWindow
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +77,11 @@ def apply_training_preprocessing(
             logger.debug(
                 f"Subsampling training data from {current_size} to {subsample_size}"
             )
-            for key in processed_features:
-                processed_features[key] = processed_features[key][:subsample_size]
+            for key, values in processed_features.items():
+                processed_features[key] = (
+                    values.subset(subsample_size) if isinstance(values, HistoryWindow)
+                    else values[:subsample_size]
+                )
             if isinstance(processed_labels, list):
                 processed_labels = [
                     labels[:subsample_size] for labels in processed_labels
@@ -152,7 +157,9 @@ def prepare_features(
     ds_config = dataset_config
 
     # 加载特征词典
-    feature_dict = read_pkl_data(ds_config["dict_path"])
+    feature_dict = train_data.get("feature_vocab")
+    if feature_dict is None:
+        feature_dict = read_pkl_data(ds_config["dict_path"])
 
     # 获取 embedding 维度
     emb_dim = features_config.get("emb_dim", 8)
@@ -262,16 +269,20 @@ def prepare_features(
     train_sample_dict = {
         k: v for k, v in train_data_transformed.items() if k in feature_name_list
     }
-    train_label_list = [
-        v for k, v in train_data_transformed.items() if k in task_name_list
-    ]
+    label_products = features_config.get("label_products", {})
+
+    def labels_for(samples):
+        labels = {name: samples[name] for name in task_name_list if name not in label_products}
+        for name, columns in label_products.items():
+            labels[name] = reduce(np.multiply, (samples[column] for column in columns))
+        return {name: labels[name] for name in task_name_list}
+
+    train_label_list = list(labels_for(train_data_transformed).values())
 
     test_sample_dict = {
         k: v for k, v in test_data_transformed.items() if k in feature_name_list
     }
-    test_labels = {
-        k: v for k, v in test_data_transformed.items() if k in task_name_list
-    }
+    test_labels = labels_for(test_data_transformed)
     test_eval_data = {
         k: v
         for k, v in test_data_transformed.items()

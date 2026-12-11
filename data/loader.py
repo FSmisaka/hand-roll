@@ -26,6 +26,7 @@ if not RAW_DATA_PATH:
 from config.settings import build_dataset_config
 from .data_utils import read_pkl_data
 from .preprocess.kuairand import preprocess as kuairand_preprocess
+from .preprocess.kuairand.sequential import load_sequential_data
 
 
 def load_data(data_config: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -47,6 +48,11 @@ def load_data(data_config: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, An
         raise ValueError("dataset_name 须在数据配置中指定")
 
     variant = data_config.get("variant", "1K")
+    if data_config.get("view") == "sequential":
+        return load_sequential_data(
+            RAW_DATA_PATH, variant, data_config["history_length"],
+            clicked_only=data_config["clicked_only"], include_time=data_config["include_time"],
+        )
 
     # 使用 variant-scoped 配置（不同变体的数据路径独立）
     ds_config_all = build_dataset_config(variant)

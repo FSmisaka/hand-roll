@@ -133,12 +133,15 @@ def _run_epoch(model, features, labels, indices, batch_size, losses, weights, me
     with torch.set_grad_enabled(optimizer is not None):
         for start in range(0, len(indices), batch_size):
             batch = indices[start:start + batch_size]
-            predictions = _as_list(model({name: values[batch] for name, values in features.items()}))
+            inputs = {name: values[batch] for name, values in features.items()}
+            targets = [values[batch] for values in labels]
+            outputs, model_loss = model.training_outputs(inputs, targets)
+            predictions = _as_list(outputs)
             batch_labels = [
-                torch.as_tensor(values[batch], device=pred.device, dtype=pred.dtype)
-                for values, pred in zip(labels, predictions)
+                torch.as_tensor(values, device=pred.device, dtype=pred.dtype)
+                for values, pred in zip(targets, predictions)
             ]
-            loss = model.regularization_loss() + sum(
+            loss = model_loss + model.regularization_loss() + sum(
                 weight * loss_function(target, prediction)
                 for weight, loss_function, target, prediction in zip(weights, losses, batch_labels, predictions)
             )
@@ -197,7 +200,7 @@ def train_model(
         training_config, training.get("features", training), training.get("labels")
     )
     labels = _as_list(labels)
-    if len(labels) == 1:
+    if len(labels) == 1 and len(losses) > 1:
         labels *= len(losses)
 
     stopping_config = training_config.get("early_stopping")
